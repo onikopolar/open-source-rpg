@@ -55,29 +55,40 @@ import { useTabletopTokens } from '../../hooks/useTabletopTokens';
 import { useRotacaoToken } from './useRotacaoToken';
 import socket from '../../utils/socket';
 
-function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
-    const [isClient, setIsClient] = useState(false);
-    const [modalTokenAberto, setModalTokenAberto] = useState(false);
-    const [menuNevoaAberto, setMenuNevoaAberto] = useState(false);
-    const [menuNevoaPosicao, setMenuNevoaPosicao] = useState({ x: 0, y: 0 });
+// Tipos locais temporários (substituir pelos tipos reais quando os hooks forem convertidos)
+type Token = any;
+type CamadaNevoa = any;
+type EstadoUI = any;
+
+interface TabletopGridProps {
+    isMaster?: boolean;
+    sheetId?: string | null;
+    playerName?: string | null;
+}
+
+function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: TabletopGridProps) {
+    const [isClient, setIsClient] = useState<boolean>(false);
+    const [modalTokenAberto, setModalTokenAberto] = useState<boolean>(false);
+    const [menuNevoaAberto, setMenuNevoaAberto] = useState<boolean>(false);
+    const [menuNevoaPosicao, setMenuNevoaPosicao] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
     const tabletopId = 'default';
 
-    useEffect(function () {
+    useEffect(() => {
         setIsClient(true);
     }, []);
 
-    const savedView = useMemo(function () {
+    const savedView = useMemo(() => {
         return loadSavedView(tabletopId, isMaster, sheetId, playerName);
     }, [tabletopId, isMaster, sheetId, playerName]);
 
-    const customInitialState = {
+    const customInitialState: EstadoUI = {
         ...initialUIState,
         zoom: savedView.zoom,
         position: savedView.position,
     };
     const [estadoUI, despacharUI] = useReducer(uiReducer, customInitialState);
 
-    useEffect(function () {
+    useEffect(() => {
         try {
             const key = getStorageKey(tabletopId, isMaster, sheetId, playerName);
             const stateToSave = {
@@ -98,21 +109,20 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         deletarToken,
     } = useTabletopTokens();
 
-    const [tokensLocal, setTokensLocal] = useState([]);
-    const tokensLocalRef = useRef(tokensLocal);
-    const dbInitializedRef = useRef(false);
+    const [tokensLocal, setTokensLocal] = useState<Token[]>([]);
+    const tokensLocalRef = useRef<Token[]>(tokensLocal);
+    const dbInitializedRef = useRef<boolean>(false);
 
-    useEffect(function () {
+    useEffect(() => {
         tokensLocalRef.current = tokensLocal;
     }, [tokensLocal]);
 
-    // Inicializa tokensLocal com dados do banco na primeira carga.
-    useEffect(function () {
+    useEffect(() => {
         if (tokens.length > 0 && !dbInitializedRef.current) {
             dbInitializedRef.current = true;
             setTokensLocal(tokens);
 
-            tokens.forEach(function (token) {
+            tokens.forEach((token: Token) => {
                 if (token.bloqueado) {
                     despacharUI({
                         type: 'SET_TOKEN_BLOCK',
@@ -123,23 +133,21 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         }
     }, [tokens]);
 
-    // Interpolação OBR-style
     const interpolacao = useInterpolacaoTokens();
 
-    // P2P WebRTC
     const p2p = useP2PImageSync({
         socket,
         tabletopId,
-        onTokenImageReceived: useCallback(function (tokenId, imageUrl) {
-            setTokensLocal(function (prev) {
-                return prev.map(function (t) {
+        onTokenImageReceived: useCallback((tokenId: string, imageUrl: string) => {
+            setTokensLocal((prev: Token[]) =>
+                prev.map((t: Token) => {
                     const matches = t.id === tokenId || t.tokenId === tokenId;
                     if (matches) {
                         return { ...t, imageUrl, imageBase64: null };
                     }
                     return t;
-                });
-            });
+                })
+            );
         }, []),
     });
 
@@ -163,41 +171,38 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         sheetId,
         playerName,
         tokensLocalRef,
-        onTokenUpdate: function (data, transform) {
-            setTokensLocal(function (prev) {
-                return transform(prev);
-            });
+        onTokenUpdate: (data: any, transform: (prev: Token[]) => Token[]) => {
+            setTokensLocal((prev: Token[]) => transform(prev));
         },
-        onUIUpdate: function (action) {
+        onUIUpdate: (action: any) => {
             despacharUI(action);
         },
         onAnimateTarget: interpolacao.animateTo,
     });
 
-    const menuAbertoTimestampRef = useRef(0);
-    const estaArrastandoRef = useRef(false);
-    const arrastoEmProgressoRef = useRef(false);
-    const redimensionandoRef = useRef(false);
-    const ignoreMouseTimeoutRef = useRef(null);
-    const teveMovimentoRef = useRef(false);
-    const isRightClickDragRef = useRef(false);
-    const containerRef = useRef(null);
-    const canvasRef = useRef(null);
-    const menuRef = useRef(null);
-    const cacheImagens = useRef(new Map());
-    const inicioArrastoRef = useRef({ x: 0, y: 0 });
-    const frameAnimacaoRef = useRef(null);
-    const renderAgendadoRef = useRef(false);
-    const ultimoRenderTimeRef = useRef(0);
-    const contextRef = useRef(null);
-    const renderCallbackRef = useRef(null);
-    const uiStateRef = useRef(estadoUI);
+    const menuAbertoTimestampRef = useRef<number>(0);
+    const estaArrastandoRef = useRef<boolean>(false);
+    const arrastoEmProgressoRef = useRef<boolean>(false);
+    const redimensionandoRef = useRef<boolean>(false);
+    const ignoreMouseTimeoutRef = useRef<number | null>(null);
+    const teveMovimentoRef = useRef<boolean>(false);
+    const isRightClickDragRef = useRef<boolean>(false);
+    const containerRef = useRef<HTMLDivElement | null>(null);
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const menuRef = useRef<HTMLDivElement | null>(null);
+    const cacheImagens = useRef<Map<string, HTMLImageElement>>(new Map());
+    const inicioArrastoRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+    const frameAnimacaoRef = useRef<number | null>(null);
+    const renderAgendadoRef = useRef<boolean>(false);
+    const ultimoRenderTimeRef = useRef<number>(0);
+    const contextRef = useRef<CanvasRenderingContext2D | null>(null);
+    const renderCallbackRef = useRef<(() => void) | null>(null);
+    const uiStateRef = useRef<EstadoUI>(estadoUI);
 
-    useEffect(function () {
+    useEffect(() => {
         uiStateRef.current = estadoUI;
     }, [estadoUI]);
 
-    // Hook para histórico de undo/redo
     const {
         tokensHistorico,
         canUndo: canUndoTokens,
@@ -234,7 +239,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
     const { processarArrastoToken } = useMovimentoToken();
 
     const salvarToken = useCallback(
-        function (tokenId, dados) {
+        (tokenId: string, dados: any) => {
             atualizarTokenComHistorico(tokenId, dados);
             if (socket && socket.connected) {
                 emitirTokenMovedComHistorico(tokenId, dados);
@@ -251,16 +256,14 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
     });
 
     const limitarPosicaoMapa = useCallback(
-        function (novaX, novaY, zoom) {
-            if (zoom === undefined) {
-                zoom = estadoUI.zoom;
-            }
+        (novaX: number, novaY: number, zoom?: number) => {
+            const zoomAtual = zoom ?? estadoUI.zoom;
             if (!containerRef.current) {
                 return { x: novaX, y: novaY };
             }
             const rect = containerRef.current.getBoundingClientRect();
-            const mundoLarguraZoom = WORLD_WIDTH * zoom;
-            const mundoAlturaZoom = WORLD_HEIGHT * zoom;
+            const mundoLarguraZoom = WORLD_WIDTH * zoomAtual;
+            const mundoAlturaZoom = WORLD_HEIGHT * zoomAtual;
             const minX = rect.width - mundoLarguraZoom;
             const maxX = 0;
             const minY = rect.height - mundoAlturaZoom;
@@ -273,7 +276,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
     );
 
     const telaParaMundo = useCallback(
-        function (mouseX, mouseY) {
+        (mouseX: number, mouseY: number) => {
             const x = (mouseX - estadoUI.position.x) / estadoUI.zoom;
             const y = (mouseY - estadoUI.position.y) / estadoUI.zoom;
             return { x, y };
@@ -282,7 +285,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
     );
 
     const estaDentroDoElemento = useCallback(
-        function (mouseX, mouseY, elemX, elemY, largura, altura) {
+        (mouseX: number, mouseY: number, elemX: number, elemY: number, largura: number, altura: number) => {
             return (
                 mouseX >= elemX - TOLERANCIA_CLIQUE &&
                 mouseX <= elemX + largura + TOLERANCIA_CLIQUE &&
@@ -293,19 +296,17 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         []
     );
 
-    const gradesVisiveis = useMemo(function () {
+    const gradesVisiveis = useMemo(() => {
         const z = estadoUI.zoom;
-        const TARGET_SCREEN_SIZE = 150; // Tamanho alvo da célula na tela (px)
+        const TARGET_SCREEN_SIZE = 150;
 
-        const allGrids = GRID_CONFIGS.map(function (config) {
+        const allGrids = GRID_CONFIGS.map((config: any) => {
             const size = BASE_GRID_SIZE * config.sizeMultiplier;
             const screenSize = size * z;
             return { size, screenSize, ...config };
         });
 
-        allGrids.sort(function (a, b) {
-            return b.sizeMultiplier - a.sizeMultiplier;
-        });
+        allGrids.sort((a: any, b: any) => b.sizeMultiplier - a.sizeMultiplier);
 
         let primaryIdx = 0;
         let bestDiff = Infinity;
@@ -318,7 +319,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         }
 
         const strokeWidth = Math.max(0.5, 1 / z);
-        const result = [];
+        const result: any[] = [];
 
         result.push({
             size: allGrids[primaryIdx].size,
@@ -340,8 +341,8 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         return result;
     }, [estadoUI.zoom]);
 
-    const tokensInfo = useMemo(function () {
-        return tokensLocal.map(function (token, indice) {
+    const tokensInfo = useMemo(() => {
+        return tokensLocal.map((token: Token, indice: number) => {
             const info = computeScreenInfo(
                 token,
                 indice,
@@ -375,16 +376,16 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         zoom: estadoUI.zoom,
         tokensInfo,
         arrastando: !!estadoUI.tokenSendoArrastado,
-        onGirar: function (id, ang) {
-            setTokensLocal(function (prev) {
-                return prev.map(function (t) {
+        onGirar: (id: string, ang: number) => {
+            setTokensLocal((prev: Token[]) =>
+                prev.map((t: Token) => {
                     if (t.id === id) {
                         return { ...t, rotacao: ang };
                     }
                     return t;
-                });
-            });
-            atualizarToken(id, { rotacao: ang }).catch(function () { });
+                })
+            );
+            atualizarToken(id, { rotacao: ang }).catch(() => {});
             if (socket && socket.connected) {
                 emitirTokenMovedComHistorico(id, { rotacao: ang });
             }
@@ -396,13 +397,13 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         isMaster,
         socket,
         tabletopId,
-        onRenderCallback: function () {
+        onRenderCallback: () => {
             agendarRender();
         },
     });
 
-    const camadasInfo = useMemo(function () {
-        return nevoa.camadasNevoa.map(function (camada, indice) {
+    const camadasInfo = useMemo(() => {
+        return nevoa.camadasNevoa.map((camada: any, indice: number) => {
             return computeScreenInfo(
                 camada,
                 indice,
@@ -419,7 +420,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         estadoUI.camadasBloqueadas,
     ]);
 
-    const todosItens = useMemo(function () {
+    const todosItens = useMemo(() => {
         return [...tokensInfo, ...camadasInfo];
     }, [tokensInfo, camadasInfo]);
 
@@ -430,7 +431,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         estaDentroDoElemento
     );
 
-    const pegarContextoCanvas = useCallback(function () {
+    const pegarContextoCanvas = useCallback(() => {
         if (contextRef.current) {
             return contextRef.current;
         }
@@ -449,7 +450,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         return contextRef.current;
     }, []);
 
-    const desenharGrade = useCallback(function () {
+    const desenharGrade = useCallback(() => {
         const contexto = pegarContextoCanvas();
         if (!contexto) {
             return;
@@ -486,13 +487,13 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         contexto.restore();
     }, [estadoUI.zoom, estadoUI.position, gradesVisiveis, pegarContextoCanvas]);
 
-    const agendarRender = useCallback(function () {
+    const agendarRender = useCallback(() => {
         const agora = Date.now();
 
         if (agora - ultimoRenderTimeRef.current < RENDER_INTERVAL) {
             if (!renderAgendadoRef.current) {
                 renderAgendadoRef.current = true;
-                requestAnimationFrame(function () {
+                requestAnimationFrame(() => {
                     renderAgendadoRef.current = false;
                     ultimoRenderTimeRef.current = Date.now();
                     if (renderCallbackRef.current) {
@@ -528,12 +529,10 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         telaParaMundo,
         emitirTokenCreated: emitirTokenCreatedComHistorico,
         socket,
-        onTokenCreated: function (tokenCriado) {
-            setTokensLocal(function (prev) {
-                return [...prev, tokenCriado];
-            });
+        onTokenCreated: (tokenCriado: Token) => {
+            setTokensLocal((prev: Token[]) => [...prev, tokenCriado]);
         },
-        onTokenImageReady: function (tokenId, imageSource) {
+        onTokenImageReady: (tokenId: string, imageSource: string) => {
             p2p.shareTokenImage(tokenId, imageSource);
         },
     });
@@ -545,19 +544,15 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         telaParaMundo,
         emitirTokenCreated: emitirTokenCreatedComHistorico,
         socket,
-        onTokenCreated: function (tokenOtimista) {
-            setTokensLocal(function (prev) {
-                return [...prev, tokenOtimista];
-            });
+        onTokenCreated: (tokenOtimista: Token) => {
+            setTokensLocal((prev: Token[]) => [...prev, tokenOtimista]);
         },
-        onTokenConfirmed: function (tempId, tokenReal) {
-            setTokensLocal(function (prev) {
+        onTokenConfirmed: (tempId: string, tokenReal: Token | null) => {
+            setTokensLocal((prev: Token[]) => {
                 if (tokenReal === null) {
-                    return prev.filter(function (t) {
-                        return t.id !== tempId;
-                    });
+                    return prev.filter((t: Token) => t.id !== tempId);
                 }
-                return prev.map(function (t) {
+                return prev.map((t: Token) => {
                     if (t.id === tempId) {
                         return { ...tokenReal, _otimista: false };
                     }
@@ -565,17 +560,17 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
                 });
             });
         },
-        onTokenImageReady: function (tokenId, imageSource) {
+        onTokenImageReady: (tokenId: string, imageSource: string) => {
             p2p.shareTokenImage(tokenId, imageSource);
         },
     });
 
-    useEffect(function () {
+    useEffect(() => {
         nevoa.setUIStateRef(estadoUI.zoom, estadoUI.position);
     }, [nevoa, estadoUI.zoom, estadoUI.position]);
 
     const desenharItemArrastado = useCallback(
-        function (contexto, arrastandoState, offsetIndice, nomeFallback, cor) {
+        (contexto: CanvasRenderingContext2D, arrastandoState: any, offsetIndice: number, nomeFallback: string, cor: string) => {
             if (!arrastandoState) {
                 return;
             }
@@ -597,7 +592,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
     );
 
     const desenharArrastoProprio = useCallback(
-        function (contexto) {
+        (contexto: CanvasRenderingContext2D) => {
             desenharItemArrastado(
                 contexto,
                 estadoUI.tokenSendoArrastado,
@@ -609,65 +604,50 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
                 contexto,
                 estadoUI.camadaSendoArrastada,
                 tokensInfo.length,
-                'Névoa'
+                'Névoa',
+                getCorSheet(sheetId) // adicionado argumento cor
             );
         },
         [estadoUI, todosItens, tokensInfo.length, sheetId, desenharItemArrastado]
     );
 
     const desenharSelecoes = useCallback(
-        function (contexto) {
+        (contexto: CanvasRenderingContext2D) => {
             const { zoom, tokensSelecionados, tokenSelecionado, tokenSendoArrastado,
                 camadasSelecionadas, camadaSelecionada, camadaSendoArrastada,
                 tokenRedimensionando, camadaRedimensionando, areaSelecao } = estadoUI;
 
-            // Helper: bounding box de um item individual
-            function bboxDoItem(item) {
-                if (!item) {
-                    return null;
-                }
+            const bboxDoItem = (item: any) => {
+                if (!item) return null;
                 return {
                     x: item.posicaoTela.x,
                     y: item.posicaoTela.y,
                     largura: item.tamanhoTela.larguraTela,
                     altura: item.tamanhoTela.alturaTela,
                 };
-            }
+            };
 
-            // Helper: filtro de itens válidos
-            function itemValido(item, tipo) {
-                if (!item) {
-                    return false;
-                }
-                if (item.bloqueado) {
-                    return false;
-                }
-                if (item.tipo !== tipo) {
-                    return false;
-                }
-                if (!isMaster && item.oculto) {
-                    return false;
-                }
+            const itemValido = (item: any, tipo: string) => {
+                if (!item) return false;
+                if (item.bloqueado) return false;
+                if (item.tipo !== tipo) return false;
+                if (!isMaster && item.oculto) return false;
                 return true;
-            }
+            };
 
-            // Grupo de tokens
             if (tokensSelecionados.length > 1) {
                 const itens = tokensSelecionados
-                    .map(function (i) { return todosItens[i]; })
-                    .filter(function (item) { return itemValido(item, 'token'); });
+                    .map((i: number) => todosItens[i])
+                    .filter((item: any) => itemValido(item, 'token'));
                 if (itens.length > 0) {
                     desenharSelecao(contexto, calcularBoundingBoxGrupo(itens), zoom, itens.length, true);
                 }
             }
 
-            // Token individual
             if (tokenSelecionado !== null && !tokenSendoArrastado && !camadaSendoArrastada && tokensSelecionados.length <= 1) {
                 const item = todosItens[tokenSelecionado];
                 if (itemValido(item, 'token')) {
-                    if (!isMaster && item.oculto) {
-                        return;
-                    }
+                    if (!isMaster && item.oculto) return;
                     desenharSelecao(
                         contexto,
                         bboxDoItem(item),
@@ -681,18 +661,16 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
                 }
             }
 
-            // Grupo de camadas de névoa
             if (camadasSelecionadas.length > 1) {
                 const offset = tokensInfo.length;
                 const itens = camadasSelecionadas
-                    .map(function (i) { return todosItens[offset + i]; })
-                    .filter(function (item) { return itemValido(item, 'nevoa'); });
+                    .map((i: number) => todosItens[offset + i])
+                    .filter((item: any) => itemValido(item, 'nevoa'));
                 if (itens.length > 0) {
                     desenharSelecao(contexto, calcularBoundingBoxGrupo(itens), zoom, itens.length, true);
                 }
             }
 
-            // Camada de névoa individual
             if (camadaSelecionada !== null && !camadaSendoArrastada && !tokenSendoArrastado) {
                 const item = todosItens[tokensInfo.length + camadaSelecionada];
                 if (itemValido(item, 'nevoa')) {
@@ -700,7 +678,6 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
                 }
             }
 
-            // Área de seleção retangular
             if (areaSelecao.ativo) {
                 desenharSelecao(contexto, {
                     x: Math.min(areaSelecao.inicioX, areaSelecao.fimX),
@@ -714,24 +691,14 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
     );
 
     const desenharArrastoRemoto = useCallback(
-        function (contexto) {
+        (contexto: CanvasRenderingContext2D) => {
             if (arrastosRemotos && Object.keys(arrastosRemotos).length > 0) {
-                Object.entries(arrastosRemotos).forEach(function (entry) {
-                    const tokenId = entry[0];
-                    const arrasto = entry[1];
-                    const tokenIndex = tokensLocal.findIndex(function (t) {
-                        return t.id === tokenId;
-                    });
-                    if (tokenIndex === -1) {
-                        return;
-                    }
+                Object.entries(arrastosRemotos).forEach(([tokenId, arrasto]: [string, any]) => {
+                    const tokenIndex = tokensLocal.findIndex((t: Token) => t.id === tokenId);
+                    if (tokenIndex === -1) return;
                     const tokenInfo = todosItens[tokenIndex];
-                    if (!tokenInfo || tokenInfo.bloqueado) {
-                        return;
-                    }
-                    if (!isMaster && tokenInfo.oculto) {
-                        return;
-                    }
+                    if (!tokenInfo || tokenInfo.bloqueado) return;
+                    if (!isMaster && tokenInfo.oculto) return;
                     desenharBordaDeArrasto(
                         contexto,
                         tokenInfo.posicaoTela.x,
@@ -747,12 +714,10 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         [arrastosRemotos, tokensLocal, todosItens, isMaster]
     );
 
-    const renderizarTudo = useCallback(function () {
+    const renderizarTudo = useCallback(() => {
         const canvas = canvasRef.current;
         const container = containerRef.current;
-        if (!canvas || !container) {
-            return;
-        }
+        if (!canvas || !container) return;
 
         interpolacao.tick(performance.now());
 
@@ -769,9 +734,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         }
 
         const contexto = pegarContextoCanvas();
-        if (!contexto) {
-            return;
-        }
+        if (!contexto) return;
 
         contexto.clearRect(0, 0, canvas.width, canvas.height);
         contexto.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -801,11 +764,11 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         interpolacao,
     ]);
 
-    useEffect(function () {
+    useEffect(() => {
         renderCallbackRef.current = renderizarTudo;
     }, [renderizarTudo]);
 
-    useEffect(function () {
+    useEffect(() => {
         const agora = Date.now();
         const tempoDesdeAbertura = agora - menuAbertoTimestampRef.current;
 
@@ -829,7 +792,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         despacharUI,
     ]);
 
-    useEffect(function () {
+    useEffect(() => {
         if (estadoUI.menuContexto.aberto) {
             menuAbertoTimestampRef.current = Date.now();
         }
@@ -844,38 +807,36 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
     );
 
     const handleTrazerParaFrente = useCallback(
-        function (tokenId) {
-            const token = tokensLocal.find(function (t) { return t.id === tokenId; });
-            if (!token) {
-                return;
-            }
+        (tokenId: string) => {
+            const token = tokensLocal.find((t: Token) => t.id === tokenId);
+            if (!token) return;
 
-            const maxZIndex = Math.max(...tokensLocal.map(function (t) { return t.zIndex || 0; }), 0);
+            const maxZIndex = Math.max(...tokensLocal.map((t: Token) => t.zIndex || 0), 0);
             const novoZIndex = maxZIndex + 1;
 
-            setTokensLocal(function (prev) {
-                return prev.map(function (t) {
+            setTokensLocal((prev: Token[]) =>
+                prev.map((t: Token) => {
                     if (t.id === tokenId) {
                         return { ...t, zIndex: novoZIndex };
                     }
                     return t;
-                });
-            });
+                })
+            );
 
             atualizarTokenComHistorico(tokenId, { zIndex: novoZIndex })
-                .then(function () {
+                .then(() => {
                     if (socket && socket.connected) {
                         emitirTokenZIndexChangedComHistorico(tokenId, novoZIndex);
                     }
                 })
-                .catch(function (err) {
+                .catch((err: any) => {
                     console.error('[TabletopGrid] Erro ao atualizar token:', err);
                 });
         },
         [tokensLocal, setTokensLocal, atualizarTokenComHistorico, socket, emitirTokenZIndexChangedComHistorico]
     );
 
-    const commonProps = useMemo(function () {
+    const commonProps = useMemo(() => {
         return {
             containerRef,
             dragStartRef: inicioArrastoRef,
@@ -958,8 +919,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
     const mouseEvents = useMouseTabletop(commonProps);
     const mobileEvents = useMobileTabletop(commonProps);
 
-    // Escolhe os manipuladores de acordo com o dispositivo
-    let handleMouseDown, handleMouseMove, handleMouseUp;
+    let handleMouseDown: any, handleMouseMove: any, handleMouseUp: any;
     if (isMobile) {
         handleMouseDown = mobileEvents.handleMouseDown;
         handleMouseMove = mobileEvents.handleMouseMove;
@@ -971,8 +931,8 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
     }
 
     const createHistoryHandler = useCallback(
-        function (actionFn, successMsg, emptyMsg) {
-            return function () {
+        (actionFn: () => any, successMsg: string, emptyMsg: string) => {
+            return () => {
                 if (!isMaster) {
                     showFeedback(despacharUI, 'Histórico não disponível para jogadores', 'warning');
                     return;
@@ -989,29 +949,25 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
     );
 
     const handleUndo = useMemo(
-        function () {
-            return createHistoryHandler(handleUndoTokens, 'Ação desfeita', 'Nada para desfazer');
-        },
+        () => createHistoryHandler(handleUndoTokens, 'Ação desfeita', 'Nada para desfazer'),
         [createHistoryHandler, handleUndoTokens]
     );
 
     const handleRedo = useMemo(
-        function () {
-            return createHistoryHandler(handleRedoTokens, 'Ação refeita', 'Nada para refazer');
-        },
+        () => createHistoryHandler(handleRedoTokens, 'Ação refeita', 'Nada para refazer'),
         [createHistoryHandler, handleRedoTokens]
     );
 
     useAtalhosTeclado(handleUndo, handleRedo);
 
-    useEffect(function () {
+    useEffect(() => {
         pegarContextoCanvas();
-        return function () {
+        return () => {
             contextRef.current = null;
         };
     }, [pegarContextoCanvas]);
 
-    useEffect(function () {
+    useEffect(() => {
         agendarRender();
     }, [
         todosItens,
@@ -1033,95 +989,85 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         nevoa.camadasNevoa,
     ]);
 
-    useEffect(function () {
+    useEffect(() => {
         if (estadoUI.ui.mostrarFeedback) {
-            const timer = setTimeout(function () {
+            const timer = setTimeout(() => {
                 despacharUI({ type: 'RESET_UI_FEEDBACK' });
             }, 500);
-            return function () {
-                clearTimeout(timer);
-            };
+            return () => clearTimeout(timer);
         }
     }, [estadoUI.ui.mostrarFeedback, despacharUI]);
 
-    useEffect(function () {
+    useEffect(() => {
         const container = containerRef.current;
-        if (!container) {
-            return;
-        }
+        if (!container) return;
 
-        container.addEventListener('wheel', handleWheel, { passive: false });
-        container.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        container.addEventListener('wheel', handleWheel as unknown as EventListener, { passive: false });
+        container.addEventListener('contextmenu', (e: Event) => e.preventDefault());
 
         if (isMobile) {
-            container.addEventListener('touchstart', handleMouseDown, { passive: false });
-            container.addEventListener('touchmove', handleMouseMove, { passive: false });
-            container.addEventListener('touchend', handleMouseUp, { passive: false });
-            container.addEventListener('touchcancel', handleMouseUp, { passive: false });
+            container.addEventListener('touchstart', handleMouseDown as EventListener, { passive: false });
+            container.addEventListener('touchmove', handleMouseMove as EventListener, { passive: false });
+            container.addEventListener('touchend', handleMouseUp as EventListener, { passive: false });
+            container.addEventListener('touchcancel', handleMouseUp as EventListener, { passive: false });
         } else {
-            container.addEventListener('mousedown', handleMouseDown);
-            window.addEventListener('mousemove', handleMouseMove);
-            window.addEventListener('mouseup', handleMouseUp);
+            container.addEventListener('mousedown', handleMouseDown as EventListener);
+            window.addEventListener('mousemove', handleMouseMove as EventListener);
+            window.addEventListener('mouseup', handleMouseUp as EventListener);
         }
 
-        return function () {
-            container.removeEventListener('wheel', handleWheel);
-            container.removeEventListener('contextmenu', function (e) { e.preventDefault(); });
+        return () => {
+            container.removeEventListener('wheel', handleWheel as unknown as EventListener);
+            container.removeEventListener('contextmenu', (e: Event) => e.preventDefault());
 
             if (isMobile) {
-                container.removeEventListener('touchstart', handleMouseDown);
-                container.removeEventListener('touchmove', handleMouseMove);
-                container.removeEventListener('touchend', handleMouseUp);
-                container.removeEventListener('touchcancel', handleMouseUp);
+                container.removeEventListener('touchstart', handleMouseDown as EventListener);
+                container.removeEventListener('touchmove', handleMouseMove as EventListener);
+                container.removeEventListener('touchend', handleMouseUp as EventListener);
+                container.removeEventListener('touchcancel', handleMouseUp as EventListener);
             } else {
-                container.removeEventListener('mousedown', handleMouseDown);
-                window.removeEventListener('mousemove', handleMouseMove);
-                window.removeEventListener('mouseup', handleMouseUp);
+                container.removeEventListener('mousedown', handleMouseDown as EventListener);
+                window.removeEventListener('mousemove', handleMouseMove as EventListener);
+                window.removeEventListener('mouseup', handleMouseUp as EventListener);
             }
         };
     }, [handleWheel, handleMouseDown, handleMouseMove, handleMouseUp, isMobile]);
 
-    useEffect(function () {
-        if (!estadoUI.menuContexto.aberto) {
-            return;
-        }
+    useEffect(() => {
+        if (!estadoUI.menuContexto.aberto) return;
 
-        function handleClickFora(event) {
-            if (event.button === 2) {
-                return;
-            }
-            if (menuRef.current && !menuRef.current.contains(event.target)) {
+        const handleClickFora = (event: MouseEvent) => {
+            if (event.button === 2) return;
+            if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
                 despacharUI({ type: 'CLOSE_CONTEXT_MENU' });
             }
-        }
+        };
 
         document.addEventListener('mousedown', handleClickFora);
-        document.addEventListener('touchstart', handleClickFora);
-        return function () {
+        document.addEventListener('touchstart', handleClickFora as EventListener);
+        return () => {
             document.removeEventListener('mousedown', handleClickFora);
-            document.removeEventListener('touchstart', handleClickFora);
+            document.removeEventListener('touchstart', handleClickFora as EventListener);
         };
     }, [estadoUI.menuContexto.aberto, despacharUI]);
 
-    useEffect(function () {
-        function bloquearMenu(e) { e.preventDefault(); }
+    useEffect(() => {
+        const bloquearMenu = (e: Event) => e.preventDefault();
         document.addEventListener('contextmenu', bloquearMenu);
-        return function () {
-            document.removeEventListener('contextmenu', bloquearMenu);
-        };
+        return () => document.removeEventListener('contextmenu', bloquearMenu);
     }, []);
 
-    useEffect(function () {
-        const idsTokens = new Set(tokensLocal.map(function (t) { return t.id; }));
-        cacheImagens.current.forEach(function (_, id) {
+    useEffect(() => {
+        const idsTokens = new Set(tokensLocal.map((t: Token) => t.id));
+        cacheImagens.current.forEach((_, id) => {
             if (!idsTokens.has(id)) {
                 cacheImagens.current.delete(id);
             }
         });
     }, [tokensLocal]);
 
-    useEffect(function () {
-        return function () {
+    useEffect(() => {
+        return () => {
             if (ignoreMouseTimeoutRef.current) {
                 clearTimeout(ignoreMouseTimeoutRef.current);
             }
@@ -1134,13 +1080,12 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         });
     }
 
-    // Prepara conteúdo condicional JSX com if/else (usando variáveis)
     let barraLateralContent = null;
     if (isMaster) {
         barraLateralContent = React.createElement(React.Fragment, null,
             React.createElement(BarraLateral, {
-                onAbrirModal: function () { setModalTokenAberto(function (prev) { return !prev; }); },
-                onAbrirModalNevoa: function (event) {
+                onAbrirModal: () => setModalTokenAberto((prev) => !prev),
+                onAbrirModalNevoa: (event: React.MouseEvent) => {
                     const rect = event.currentTarget.getBoundingClientRect();
                     setMenuNevoaPosicao({ x: rect.right, y: rect.top });
                     setMenuNevoaAberto(true);
@@ -1149,7 +1094,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
             }),
             React.createElement(TokenModal, {
                 open: modalTokenAberto,
-                onClose: function () { setModalTokenAberto(false); }
+                onClose: () => setModalTokenAberto(false)
             })
         );
     }
@@ -1170,16 +1115,15 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         children: gridContainerChildren
     };
 
-    // Menu de contexto
     let menuContextoToken;
     if (estadoUI.menuContexto.aberto) {
         let estaOculto = false;
         let estaBloqueado = false;
         if (estadoUI.menuContexto.tipo === 'nevoa') {
-            estaBloqueado = estadoUI.camadasBloqueadas && estadoUI.camadasBloqueadas[estadoUI.menuContexto.camadaId] === true;
+            estaBloqueado = estadoUI.camadasBloqueadas && estadoUI.camadasBloqueadas[estadoUI.menuContexto.camadaId as string] === true;
         } else {
-            estaOculto = estadoUI.visibilidadeTokens[estadoUI.menuContexto.tokenId] === true;
-            estaBloqueado = estadoUI.tokensBloqueados[estadoUI.menuContexto.tokenId] === true;
+            estaOculto = estadoUI.visibilidadeTokens[estadoUI.menuContexto.tokenId as string] === true;
+            estaBloqueado = estadoUI.tokensBloqueados[estadoUI.menuContexto.tokenId as string] === true;
         }
 
         menuContextoToken = React.createElement(MenuContextoToken, {
@@ -1197,7 +1141,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
             estaOculto: estaOculto,
             estaBloqueado: estaBloqueado,
             isMaster: isMaster,
-            onFechar: function () { despacharUI({ type: 'CLOSE_CONTEXT_MENU' }); },
+            onFechar: () => despacharUI({ type: 'CLOSE_CONTEXT_MENU' }),
             deletarToken: deletarToken,
             atualizarToken: atualizarTokenComHistorico,
             socket: socket,
@@ -1215,12 +1159,11 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
         menuContextoToken = null;
     }
 
-    // Modal de névoa
     let modalNevoaElement = null;
     if (isMaster) {
         modalNevoaElement = React.createElement(ModalNevoa, {
             aberto: menuNevoaAberto,
-            onClose: function () { setMenuNevoaAberto(false); },
+            onClose: () => setMenuNevoaAberto(false),
             posicao: menuNevoaPosicao,
             modoDesenho: nevoa.modoDesenho,
             ativarModoDesenho: nevoa.ativarModoDesenho,
@@ -1231,7 +1174,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }) {
     }
 
     return React.createElement(React.Fragment, null,
-        React.createElement(GridContainer, gridContainerProps),
+        React.createElement(GridContainer as any, gridContainerProps),
         menuContextoToken,
         modalNevoaElement
     );

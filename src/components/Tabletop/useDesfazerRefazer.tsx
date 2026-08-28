@@ -1,60 +1,62 @@
-// src/components/Tabletop/useDesfazerRefazer.jsx
 import { useRef, useState, useCallback } from "react";
 
-class GerenciadorDesfazerRefazer {
-    constructor(initialState) {
+class GerenciadorDesfazerRefazer<T> {
+    private history: T[];
+    private future: T[];
+
+    constructor(initialState: T) {
         this.history = [initialState];
         this.future = [];
     }
 
-    push(newState) {
+    push(newState: T): void {
         this.history.push(newState);
         this.future = [];
     }
 
-    undo() {
+    undo(): T | null {
         if (this.history.length < 2) return null;
-        const currentState = this.history.pop();
+        const currentState = this.history.pop()!;
         this.future.push(currentState);
         return this.history[this.history.length - 1];
     }
 
-    redo() {
+    redo(): T | null {
         if (this.future.length === 0) return null;
-        const nextState = this.future.pop();
+        const nextState = this.future.pop()!;
         this.history.push(nextState);
         return nextState;
     }
 
-    canUndo() {
+    canUndo(): boolean {
         return this.history.length > 1;
     }
 
-    canRedo() {
+    canRedo(): boolean {
         return this.future.length > 0;
     }
 }
 
-export function useDesfazerRefazer(initialState) {
-    const managerRef = useRef(null);
+export function useDesfazerRefazer<T>(initialState: T) {
+    const managerRef = useRef<GerenciadorDesfazerRefazer<T> | null>(null);
 
     if (!managerRef.current) {
-        managerRef.current = new GerenciadorDesfazerRefazer(initialState);
+        managerRef.current = new GerenciadorDesfazerRefazer<T>(initialState);
     }
 
-    const [state, setState] = useState(initialState);
+    const [state, setState] = useState<T>(initialState);
 
-    const setStateDirect = useCallback((newState) => {
+    const setStateDirect = useCallback((newState: T) => {
         setState(newState);
     }, []);
 
-    const push = useCallback((newState) => {
-        managerRef.current.push(newState);
+    const push = useCallback((newState: T) => {
+        managerRef.current!.push(newState);
         setState(newState);
     }, []);
 
     const undo = useCallback(() => {
-        const previousState = managerRef.current.undo();
+        const previousState = managerRef.current!.undo();
         if (previousState) {
             setState(previousState);
         }
@@ -62,7 +64,7 @@ export function useDesfazerRefazer(initialState) {
     }, []);
 
     const redo = useCallback(() => {
-        const nextState = managerRef.current.redo();
+        const nextState = managerRef.current!.redo();
         if (nextState) {
             setState(nextState);
         }
@@ -74,8 +76,8 @@ export function useDesfazerRefazer(initialState) {
         push,
         undo,
         redo,
-        canUndo: managerRef.current.canUndo(),
-        canRedo: managerRef.current.canRedo(),
-        setStateDirect
+        canUndo: managerRef.current!.canUndo(),
+        canRedo: managerRef.current!.canRedo(),
+        setStateDirect,
     };
 }

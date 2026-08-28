@@ -2,26 +2,50 @@ import React, { useMemo, useRef, useCallback, useEffect } from 'react';
 import { Box } from '@mui/material';
 import RotateRightIcon from '@mui/icons-material/RotateRight';
 
-/**
- * Ângulo correto para ctx.rotate() conforme o contexto de renderização.
- * 
- * Ambos usam translate(centro) + rotate + translate(-offset), mas:
- * - 'token': drawImage() com translate(-w/2, -h/2) → inverte visualmente → fator -1
- * - 'selecao': strokeRect() com translate(-cx, -cy) → normal → fator +1
- */
-export function anguloRotacaoCanvas(rotacaoGraus, contexto = 'selecao') {
+export function anguloRotacaoCanvas(rotacaoGraus: number, contexto: string = 'selecao'): number {
     if (!rotacaoGraus || rotacaoGraus === 0) return 0;
     const fator = contexto === 'token' ? -1 : 1;
     return (fator * rotacaoGraus * Math.PI) / 180;
 }
 
-export function useRotacaoToken({ tokenSelecionado, zoom, tokensInfo, onGirar, containerRef, arrastando }) {
-    const arrastandoRef = useRef(false);
-    const ultimoRef = useRef(0);
-    const centroRef = useRef({ x: 0, y: 0 });
-    const idRef = useRef(null);
-    const posRef = useRef(null);
-    const btnRef = useRef(null);
+type TokenInfo = {
+    id: string;
+    posicaoTela: { x: number; y: number };
+    tamanhoTela: { larguraTela: number; alturaTela: number };
+    rotacao?: number;
+    bloqueado: boolean;
+    [key: string]: any;
+};
+
+interface UseRotacaoTokenProps {
+    tokenSelecionado: number | null;
+    zoom: number;
+    tokensInfo: TokenInfo[];
+    onGirar: (id: string, angulo: number) => void;
+    containerRef: React.RefObject<HTMLDivElement | null>;
+    arrastando: boolean;
+}
+
+export function useRotacaoToken({
+    tokenSelecionado,
+    zoom,
+    tokensInfo,
+    onGirar,
+    containerRef,
+    arrastando
+}: UseRotacaoTokenProps) {
+    const arrastandoRef = useRef<boolean>(false);
+    const ultimoRef = useRef<number>(0);
+    const centroRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+    const idRef = useRef<string | null>(null);
+    const posRef = useRef<{
+        x: number;
+        y: number;
+        size: number;
+        rot: number;
+        offY: number;
+    } | null>(null);
+    const btnRef = useRef<HTMLDivElement | null>(null);
 
     const pos = useMemo(() => {
         if (tokenSelecionado === null || tokenSelecionado === undefined) {
@@ -40,7 +64,6 @@ export function useRotacaoToken({ tokenSelecionado, zoom, tokensInfo, onGirar, c
         const th = t.tamanhoTela.alturaTela;
 
         idRef.current = t.id;
-        // centro: coordenadas viewport (pra bater com clientX/clientY do mouse)
         const cx = tx + tw / 2;
         const cy = ty + th / 2;
         let vpX = cx;
@@ -69,8 +92,8 @@ export function useRotacaoToken({ tokenSelecionado, zoom, tokensInfo, onGirar, c
 
     const botaoAtivo = pos !== null && !arrastando;
 
-    const getSnap = useCallback((clientX, clientY) => {
-        const c = centroRef.current; // coordenadas absolutas da página
+    const getSnap = useCallback((clientX: number, clientY: number): number => {
+        const c = centroRef.current;
         const dx = clientX - c.x;
         const dy = clientY - c.y;
         let angle = Math.atan2(dx, -dy) * (180 / Math.PI);
@@ -80,13 +103,13 @@ export function useRotacaoToken({ tokenSelecionado, zoom, tokensInfo, onGirar, c
         return snap;
     }, []);
 
-    const onDown = useCallback((e) => {
+    const onDown = useCallback((e: React.MouseEvent | React.TouchEvent) => {
         e.stopPropagation();
         e.preventDefault();
         arrastandoRef.current = true;
 
-        const cx = e.touches ? e.touches[0].clientX : e.clientX;
-        const cy = e.touches ? e.touches[0].clientY : e.clientY;
+        const cx = 'touches' in e ? e.touches[0].clientX : e.clientX;
+        const cy = 'touches' in e ? e.touches[0].clientY : e.clientY;
         const snap = getSnap(cx, cy);
 
         if (snap !== ultimoRef.current && idRef.current && onGirar) {
@@ -95,10 +118,10 @@ export function useRotacaoToken({ tokenSelecionado, zoom, tokensInfo, onGirar, c
         }
     }, [onGirar, getSnap]);
 
-    const onMove = useCallback((e) => {
+    const onMove = useCallback((e: MouseEvent | TouchEvent) => {
         if (!arrastandoRef.current) return;
-        const cx = e.touches ? e.touches[0].clientX : e.clientX;
-        const cy = e.touches ? e.touches[0].clientY : e.clientY;
+        const cx = 'touches' in e ? e.touches[0].clientX : e.clientX;
+        const cy = 'touches' in e ? e.touches[0].clientY : e.clientY;
         const snap = getSnap(cx, cy);
 
         if (snap !== ultimoRef.current && idRef.current && onGirar) {
@@ -113,33 +136,32 @@ export function useRotacaoToken({ tokenSelecionado, zoom, tokensInfo, onGirar, c
 
     useEffect(() => {
         if (!botaoAtivo) return;
-        const mv = (e) => onMove(e);
+        const mv = (e: MouseEvent | TouchEvent) => onMove(e);
         const up = () => onUp();
-        document.addEventListener('mousemove', mv);
+        document.addEventListener('mousemove', mv as EventListener);
         document.addEventListener('mouseup', up);
-        document.addEventListener('touchmove', mv, { passive: false });
+        document.addEventListener('touchmove', mv as EventListener, { passive: false });
         document.addEventListener('touchend', up);
         return () => {
-            document.removeEventListener('mousemove', mv);
+            document.removeEventListener('mousemove', mv as EventListener);
             document.removeEventListener('mouseup', up);
-            document.removeEventListener('touchmove', mv);
+            document.removeEventListener('touchmove', mv as EventListener);
             document.removeEventListener('touchend', up);
         };
     }, [botaoAtivo, onMove, onUp]);
 
-    // Listener nativo em capture phase: vence qualquer handler do container
     useEffect(() => {
         const el = btnRef.current;
         if (!el || !botaoAtivo) return;
 
-        const down = (e) => {
+        const down = (e: MouseEvent | TouchEvent) => {
             e.stopPropagation();
             e.stopImmediatePropagation();
             e.preventDefault();
             arrastandoRef.current = true;
 
-            const cx = e.touches ? e.touches[0].clientX : e.clientX;
-            const cy = e.touches ? e.touches[0].clientY : e.clientY;
+            const cx = 'touches' in e ? e.touches[0].clientX : e.clientX;
+            const cy = 'touches' in e ? e.touches[0].clientY : e.clientY;
             const snap = getSnap(cx, cy);
 
             if (snap !== ultimoRef.current && idRef.current && onGirar) {
@@ -148,15 +170,15 @@ export function useRotacaoToken({ tokenSelecionado, zoom, tokensInfo, onGirar, c
             }
         };
 
-        el.addEventListener('mousedown', down, true);
-        el.addEventListener('touchstart', down, { capture: true, passive: false });
+        el.addEventListener('mousedown', down as EventListener, true);
+        el.addEventListener('touchstart', down as EventListener, { capture: true, passive: false });
         return () => {
-            el.removeEventListener('mousedown', down, true);
-            el.removeEventListener('touchstart', down, { capture: true });
+            el.removeEventListener('mousedown', down as EventListener, true);
+            el.removeEventListener('touchstart', down as EventListener, { capture: true });
         };
     }, [botaoAtivo, getSnap, onGirar]);
 
-    const btn = botaoAtivo ? (
+    const btn = botaoAtivo && pos ? (
         <Box
             ref={btnRef}
             sx={{

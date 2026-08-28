@@ -1,10 +1,68 @@
-// src/components/Tabletop/Mobile/MobileTabletop.jsx
 import { useCallback, useRef } from "react";
 import { calcularPosicoesBolinhas } from '../useSelecaoToken';
 
 const MOVE_THRESHOLD = 5;
-const THROTTLE_MS = 8; // Touch events ja sao limitados pelo SO (~60Hz), throttle leve evita perda
-const LONG_PRESS_DURATION = 500; // ms para considerar toque longo
+const THROTTLE_MS = 8;
+const LONG_PRESS_DURATION = 500;
+
+// Tipos temporários (substituir quando os tipos reais estiverem disponíveis)
+type Token = any;
+type CamadaNevoa = any;
+type EstadoUI = any;
+type TokenComInfo = any;
+type CamadaComInfo = any;
+
+interface MobileTabletopProps {
+    containerRef: React.RefObject<HTMLDivElement | null>;
+    dragStartRef: React.MutableRefObject<{ x: number; y: number }>;
+    resizeStartStateRef: React.MutableRefObject<any>;
+    isDraggingRef: React.MutableRefObject<boolean>;
+    dragInProgressRef: React.MutableRefObject<boolean>;
+    resizeInProgressRef: React.MutableRefObject<boolean>;
+    teveMovimentoRef: React.MutableRefObject<boolean>;
+    isRightClickDragRef: React.MutableRefObject<boolean>;
+    rafRef: React.MutableRefObject<number | null>;
+    uiState: EstadoUI;
+    uiStateRef: React.MutableRefObject<EstadoUI>;
+    uiDispatch: React.Dispatch<any>;
+    tokensState: Token[];
+    emitirSelecao: (tokenId: string) => void;
+    emitirDragStart: (tokenId: string) => void;
+    tokensComInfo: TokenComInfo[];
+    camadasComInfo: CamadaComInfo[];
+    converterMouseParaMundo: (mouseX: number, mouseY: number) => { x: number; y: number };
+    verificarSeMouseSobreToken: (mouseX: number, mouseY: number, botao: string) => any;
+    tokenEstaNaAreaSelecao: (token: TokenComInfo, area: any) => boolean;
+    restringirPosicao: (x: number, y: number, zoom?: number) => { x: number; y: number };
+    processarArrastoToken: (...args: any[]) => Token[];
+    processarRedimensionamento: (...args: any[]) => Token[];
+    setStateDirect: (tokens: Token[]) => void;
+    atualizarToken: (tokenId: string, dados: any) => Promise<any>;
+    fov: any;
+    trazerTokenParaFrente: (tokenId: string) => void;
+    socket: any;
+    tabletopId: string;
+    salvarToken: (tokenId: string, dados: any) => void;
+    emitirTokenMoved: (tokenId: string, dados: any) => void;
+    emitirDragEnd: (tokenId: string) => void;
+    isMaster: boolean;
+    iniciarCapturaArrasto: () => void;
+    finalizarCapturaArrasto: () => void;
+}
+
+interface TouchStartInfo {
+    startX: number;
+    startY: number;
+    clientStartX: number;
+    clientStartY: number;
+    token: any;
+    isPan: boolean;
+    isDragStarted: boolean;
+    hasMoved: boolean;
+    longPressFired?: boolean;
+    isResize?: boolean;
+    canto?: string;
+}
 
 export function useMobileTabletop({
     containerRef,
@@ -42,29 +100,34 @@ export function useMobileTabletop({
     isMaster,
     iniciarCapturaArrasto,
     finalizarCapturaArrasto
-}) {
-    // Refs para gerenciar estado dos toques
-    const touchStartRef = useRef(null);
-    const longPressTimerRef = useRef(null);
-    const initialPinchDistance = useRef(0);
-    const initialZoom = useRef(1);
-    const initialPinchCenter = useRef({ x: 0, y: 0 }); // Centro do pinch (coordenadas da tela)
-    const initialPosition = useRef({ x: 0, y: 0 }); // Posição inicial do mapa
-    const ultimoEmitRef = useRef(0);
-    const ultimoEmitCamadaRef = useRef(0);
-    const dragStartEmitidoRef = useRef(false);
-    const movimentoIniciadoRef = useRef(false);
-    const currentTouchId = useRef(null);
+}: MobileTabletopProps) {
+    const touchStartRef = useRef<TouchStartInfo | null>(null);
+    const longPressTimerRef = useRef<number | null>(null);
+    const initialPinchDistance = useRef<number>(0);
+    const initialZoom = useRef<number>(1);
+    const initialPinchCenter = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+    const initialPosition = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+    const ultimoEmitRef = useRef<number>(0);
+    const ultimoEmitCamadaRef = useRef<number>(0);
+    const dragStartEmitidoRef = useRef<boolean>(false);
+    const movimentoIniciadoRef = useRef<boolean>(false);
+    const currentTouchId = useRef<number | null>(null);
 
-    const isTokenBloqueado = useCallback((tokenId, token) => {
+    const isTokenBloqueado = useCallback((tokenId: string, token: Token) => {
         if (uiState.tokensBloqueados[tokenId] === true) return true;
-        // Player não pode interagir com token dentro da névoa
         if (!isMaster && token && fov?.estaCoberto && fov.estaCoberto(token.x, token.y)) return true;
         return false;
     }, [uiState.tokensBloqueados, isMaster, fov]);
 
-    // Detecção de bolinhas de redimensionamento — usa uiStateRef pra evitar stale closure
-    const verificarResizeHandle = useCallback((mouseX, mouseY, tokenTelaX, tokenTelaY, larguraTela, alturaTela, rotacao = 0) => {
+    const verificarResizeHandle = useCallback((
+        mouseX: number,
+        mouseY: number,
+        tokenTelaX: number,
+        tokenTelaY: number,
+        larguraTela: number,
+        alturaTela: number,
+        rotacao: number = 0
+    ): string | null => {
         const zoomAtual = uiStateRef?.current?.zoom ?? uiState.zoom;
         const { posicoes, raioDetecao } = calcularPosicoesBolinhas(tokenTelaX, tokenTelaY, larguraTela, alturaTela, zoomAtual, rotacao);
         for (const bolinha of posicoes) {
@@ -75,7 +138,7 @@ export function useMobileTabletop({
         return null;
     }, [uiState.zoom, uiStateRef]);
 
-    const getPosicaoTela = useCallback((token) => {
+    const getPosicaoTela = useCallback((token: Token) => {
         const s = uiStateRef?.current ?? uiState;
         return {
             x: (token.x * s.zoom) + s.position.x,
@@ -83,7 +146,7 @@ export function useMobileTabletop({
         };
     }, [uiState.zoom, uiState.position, uiStateRef]);
 
-    const getDimensoesTela = useCallback((token) => {
+    const getDimensoesTela = useCallback((token: Token) => {
         const zoomAtual = uiStateRef?.current?.zoom ?? uiState.zoom;
         const larguraMundo = (token.larguraOriginal || 50) * (token.escala || 1);
         const alturaMundo = (token.alturaOriginal || 50) * (token.escala || 1);
@@ -93,7 +156,14 @@ export function useMobileTabletop({
         };
     }, [uiState.zoom, uiStateRef]);
 
-    const iniciarRedimensionamento = useCallback((token, indice, canto, offset, isGroupResize = false, boundingBoxGrupo = null) => {
+    const iniciarRedimensionamento = useCallback((
+        token: Token,
+        indice: number,
+        canto: string,
+        offset: { x: number; y: number },
+        isGroupResize: boolean = false,
+        boundingBoxGrupo: any = null
+    ) => {
         const larguraMundo = (token.larguraOriginal || 50) * (token.escala || 1);
         const alturaMundo = (token.alturaOriginal || 50) * (token.escala || 1);
 
@@ -120,13 +190,12 @@ export function useMobileTabletop({
             }
         });
 
-        // Iniciar captura de histórico para redimensionamento de token (não névoa)
         if (isMaster && iniciarCapturaArrasto && (!token.tipo || token.tipo !== 'nevoa')) {
             iniciarCapturaArrasto();
         }
     }, [uiDispatch, resizeStartStateRef, isMaster, iniciarCapturaArrasto]);
 
-    const iniciarArrastoToken = useCallback((tokenInfo, offsetX, offsetY) => {
+    const iniciarArrastoToken = useCallback((tokenInfo: any, offsetX: number, offsetY: number) => {
         uiDispatch({
             type: 'START_TOKEN_DRAG',
             payload: {
@@ -143,7 +212,7 @@ export function useMobileTabletop({
         if (dragInProgressRef.current && (uiState.tokenSendoArrastado || uiState.camadaSendoArrastada || uiState.tokensSelecionados.length > 0)) {
             if (uiState.tokenSendoArrastado) {
                 const tokenId = uiState.tokenSendoArrastado.token.id;
-                const tokenData = tokensState.find((t) => t.id === tokenId);
+                const tokenData = tokensState.find((t: Token) => t.id === tokenId);
                 if (tokenData) {
                     if (emitirDragEnd) emitirDragEnd(tokenId);
                     if (salvarToken) salvarToken(tokenId, { x: tokenData.x, y: tokenData.y });
@@ -162,7 +231,6 @@ export function useMobileTabletop({
                 uiDispatch({ type: 'SELECT_TOKEN', payload: null });
                 uiDispatch({ type: 'SELECT_CAMADA', payload: null });
 
-                // Finalizar captura de histórico se houve movimento
                 if (isMaster && finalizarCapturaArrasto) {
                     finalizarCapturaArrasto();
                 }
@@ -173,31 +241,22 @@ export function useMobileTabletop({
         }
     }, [uiState, tokensState, emitirDragEnd, salvarToken, uiDispatch, teveMovimentoRef, dragInProgressRef, isMaster, finalizarCapturaArrasto]);
 
-    const getTouchDistance = (touches) => {
+    const getTouchDistance = (touches: React.TouchList): number => {
         if (!touches || touches.length < 2) return 0;
         const dx = touches[0].clientX - touches[1].clientX;
         const dy = touches[0].clientY - touches[1].clientY;
         return Math.sqrt(dx * dx + dy * dy);
     };
 
-    const getRelativeTouch = (touch) => {
-        const rect = containerRef.current.getBoundingClientRect();
+    const getRelativeTouch = (touch: React.Touch): { x: number; y: number } => {
+        const rect = containerRef.current!.getBoundingClientRect();
         return {
             x: touch.clientX - rect.left,
             y: touch.clientY - rect.top
         };
     };
 
-    const createMockMouseEvent = (clientX, clientY, button = 0) => ({
-        clientX,
-        clientY,
-        button,
-        preventDefault: () => { },
-        stopPropagation: () => { }
-    });
-
-    const handleTouchStart = useCallback((event) => {
-        // Verifica se é um evento de toque válido
+    const handleTouchStart = useCallback((event: React.TouchEvent<HTMLDivElement>) => {
         if (!event.touches || event.touches.length === 0) return;
         event.preventDefault();
 
@@ -208,21 +267,15 @@ export function useMobileTabletop({
 
         if (touches.length === 2) {
             const pinchDistance = getTouchDistance(touches);
-            if (pinchDistance < 10) {
-                // Distância muito pequena, não tratar como pinch
-                return;
-            }
-            // Usa uiStateRef para valores atualizados (evita stale closure)
+            if (pinchDistance < 10) return;
             const s = uiStateRef?.current ?? uiState;
             initialPinchDistance.current = pinchDistance;
             initialZoom.current = s.zoom;
 
-            // Calcular o centro do pinch (média das coordenadas dos dois dedos)
             const touch1 = touches[0];
             const touch2 = touches[1];
-            const rect = containerRef.current.getBoundingClientRect();
+            const rect = container.getBoundingClientRect();
 
-            // Coordenadas relativas ao container
             const touch1X = touch1.clientX - rect.left;
             const touch1Y = touch1.clientY - rect.top;
             const touch2X = touch2.clientX - rect.left;
@@ -233,22 +286,13 @@ export function useMobileTabletop({
                 y: (touch1Y + touch2Y) / 2
             };
 
-            // Armazenar posição inicial do mapa
             initialPosition.current = { ...s.position };
-
-                        // Debug: console.log('[MobileTabletop] Pinch iniciado:', {
-            //   distance: initialPinchDistance.current,
-            //   zoom: initialZoom.current,
-            //   center: initialPinchCenter.current,
-            //   position: initialPosition.current
-            // });
 
             if (longPressTimerRef.current) {
                 clearTimeout(longPressTimerRef.current);
                 longPressTimerRef.current = null;
             }
 
-            // Limpar touchStartRef para evitar conflitos com outros gestos
             touchStartRef.current = null;
             return;
         }
@@ -265,7 +309,7 @@ export function useMobileTabletop({
 
         if (tokenSobre) {
             if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
-            longPressTimerRef.current = setTimeout(() => {
+            longPressTimerRef.current = window.setTimeout(() => {
                 const tokenBloqueado = isTokenBloqueado(tokenSobre.token.id, tokenSobre.token);
                 if (!tokenBloqueado) {
                     uiDispatch({
@@ -280,9 +324,6 @@ export function useMobileTabletop({
                         }
                     });
                 }
-                // Marca que o long-press ja disparou, mas NAO zera o
-                // touchStartRef — o dedo ainda esta na tela e o touchend
-                // precisa limpar o estado corretamente.
                 if (touchStartRef.current) {
                     touchStartRef.current.longPressFired = true;
                 }
@@ -303,10 +344,6 @@ export function useMobileTabletop({
         };
 
         if (tokenSobre) {
-            // Usa SEMPRE o token sob o toque para detectar bolinhas.
-            // As bolinhas ficam fora da bounding box do token; se o dedo
-            // acertar a bolinha mas não o retângulo do token, o fallback
-            // abaixo (tokenSelecionado) cuida desse caso.
             const posicao = {
                 x: tokenSobre.telaX || tokenSobre.posicaoTela?.x,
                 y: tokenSobre.telaY || tokenSobre.posicaoTela?.y
@@ -324,10 +361,6 @@ export function useMobileTabletop({
             }
         }
 
-        // Fallback: se nenhum token está sob o toque mas há um token
-        // selecionado, verifica as bolinhas do token selecionado.
-        // No mobile o dedo pode acertar a bolinha (fora do retângulo do
-        // token) sem que verificarSeMouseSobreToken retorne o token.
         if (!touchStartRef.current?.isResize && uiState.tokenSelecionado !== null) {
             const tokenSelInfo = tokensComInfo[uiState.tokenSelecionado];
             if (tokenSelInfo && !isTokenBloqueado(tokenSelInfo.id, tokenSelInfo)) {
@@ -342,7 +375,6 @@ export function useMobileTabletop({
                 const tokenRotacao = tokenSelInfo.rotacao || 0;
                 const canto = verificarResizeHandle(mouseX, mouseY, posicao.x, posicao.y, dimensoes.largura, dimensoes.altura, tokenRotacao);
                 if (canto) {
-                    // Monta objeto no mesmo formato que verificarSeMouseSobreToken retorna
                     touchStartRef.current.isResize = true;
                     touchStartRef.current.canto = canto;
                     touchStartRef.current.token = {
@@ -357,9 +389,9 @@ export function useMobileTabletop({
                 }
             }
         }
-    }, [uiState, verificarSeMouseSobreToken, verificarResizeHandle, isTokenBloqueado, uiDispatch, tokensComInfo]);
+    }, [uiState, verificarSeMouseSobreToken, verificarResizeHandle, isTokenBloqueado, uiDispatch, tokensComInfo, containerRef, uiStateRef, tokensState]);
 
-    const handleTouchMove = useCallback((event) => {
+    const handleTouchMove = useCallback((event: React.TouchEvent<HTMLDivElement>) => {
         if (!event.touches || event.touches.length === 0) return;
         if (rafRef.current) cancelAnimationFrame(rafRef.current);
         rafRef.current = requestAnimationFrame(() => {
@@ -373,10 +405,9 @@ export function useMobileTabletop({
                 const scale = currentDistance / initialPinchDistance.current;
                 const newZoom = Math.min(3, Math.max(0.1, initialZoom.current * scale));
 
-                // Calcular novo centro (média atual dos dedos)
                 const touch1 = touches[0];
                 const touch2 = touches[1];
-                const rect = containerRef.current.getBoundingClientRect();
+                const rect = container.getBoundingClientRect();
                 const touch1X = touch1.clientX - rect.left;
                 const touch1Y = touch1.clientY - rect.top;
                 const touch2X = touch2.clientX - rect.left;
@@ -384,29 +415,14 @@ export function useMobileTabletop({
                 const currentCenterX = (touch1X + touch2X) / 2;
                 const currentCenterY = (touch1Y + touch2Y) / 2;
 
-                // Aplicar fórmula para manter o ponto do mundo sob o centro do pinch
-                // position1 = center - (center - position0) * (zoom1 / zoom0)
                 const zoomRatio = initialZoom.current > 0.01 ? newZoom / initialZoom.current : 1;
                 const newPosition = {
                     x: currentCenterX - (currentCenterX - initialPosition.current.x) * zoomRatio,
                     y: currentCenterY - (currentCenterY - initialPosition.current.y) * zoomRatio
                 };
 
-                                // Restringir posição dentro dos limites (usar novo zoom para cálculo correto)
                 const constrainedPosition = restringirPosicao(newPosition.x, newPosition.y, newZoom);
 
-                                // Debug: console.log('[MobileTabletop] Pinch atualizado:', {
-                //   scale,
-                //   newZoom,
-                //   zoomRatio,
-                //   currentCenter: { x: currentCenterX, y: currentCenterY },
-                //   initialCenter: initialPinchCenter.current,
-                //   newPosition,
-                //   constrainedPosition,
-                //   initialPosition: initialPosition.current
-                // });
-
-                // Atualizar zoom e posição simultaneamente
                 uiDispatch({
                     type: 'SET_ZOOM_AND_POSITION',
                     payload: {
@@ -430,16 +446,11 @@ export function useMobileTabletop({
 
             if (!touchStartRef.current) return;
 
-            // Long-press ja disparou — ignora movimento, o menu de
-            // contexto ja esta aberto. O touchend fara a limpeza.
             if (touchStartRef.current.longPressFired) {
                 event.preventDefault();
                 return;
             }
 
-            // Usa uiStateRef para zoom/position atualizados em tempo real.
-            // Evita o stale closure que causava teleporte do token/viewport
-            // quando o listener de touchmove estava desatualizado.
             const s = uiStateRef?.current ?? uiState;
 
             const dx = mouseX - touchStartRef.current.startX;
@@ -478,7 +489,7 @@ export function useMobileTabletop({
                 } else if (tokenSobre && touchStartRef.current.isResize) {
                     const tokenBloqueado = isTokenBloqueado(tokenSobre.token.id, tokenSobre.token);
                     if (!tokenBloqueado) {
-                        iniciarRedimensionamento(tokenSobre.token, tokenSobre.indice, touchStartRef.current.canto, {
+                        iniciarRedimensionamento(tokenSobre.token, tokenSobre.indice, touchStartRef.current.canto!, {
                             x: mouseX - tokenSobre.telaX,
                             y: mouseY - tokenSobre.telaY
                         });
@@ -524,9 +535,8 @@ export function useMobileTabletop({
                                 ultimoEmitRef.current = agora;
 
                                 if (itemInfo.isGroupDrag && uiState.tokensSelecionados.length > 1) {
-                                    // Batch: 1 evento com todas as posições do grupo
-                                    const posicoes = [];
-                                    uiState.tokensSelecionados.forEach((idx) => {
+                                    const posicoes: { id: string; x: number; y: number }[] = [];
+                                    uiState.tokensSelecionados.forEach((idx: number) => {
                                         const token = novosTokens[idx];
                                         if (token) {
                                             posicoes.push({ id: token.id, x: token.x, y: token.y });
@@ -582,21 +592,14 @@ export function useMobileTabletop({
                         } else if (!isNevoa && setStateDirect) {
                             setStateDirect(novosTokens);
                         }
-                        // O emit do socket para tokens é feito pelo useRedimensionamentoToken
-                        // (já inclui escala, x, y com throttle de 30fps). Não emitir aqui evita duplicação.
                     }
                 }
                 event.preventDefault();
             }
         });
-    }, [uiState, tokensState, fov, processarArrastoToken, processarRedimensionamento, setStateDirect, socket, tabletopId, emitirTokenMoved, emitirDragStart, isMaster, restringirPosicao, iniciarArrastoToken, iniciarRedimensionamento, trazerTokenParaFrente, emitirSelecao, isTokenBloqueado, iniciarCapturaArrasto]);
+    }, [uiState, tokensState, fov, processarArrastoToken, processarRedimensionamento, setStateDirect, socket, tabletopId, emitirTokenMoved, emitirDragStart, isMaster, restringirPosicao, iniciarArrastoToken, iniciarRedimensionamento, trazerTokenParaFrente, emitirSelecao, isTokenBloqueado, iniciarCapturaArrasto, containerRef, uiStateRef, dragStartRef, isRightClickDragRef, movimentoIniciadoRef, rafRef, resizeInProgressRef, tokensComInfo]);
 
-    const handleTouchEnd = useCallback((event) => {
-        // Verifica se o evento tem touches (pode não ter no touchend)
-        if (event.touches && event.touches.length > 0) {
-            // Se ainda há toques, não finaliza completamente (pode ser que outro dedo continue)
-            // Mas no touchend, geralmente os toques são 0
-        }
+    const handleTouchEnd = useCallback((event: React.TouchEvent<HTMLDivElement>) => {
         event.preventDefault();
 
         if (longPressTimerRef.current) {
@@ -604,7 +607,6 @@ export function useMobileTabletop({
             longPressTimerRef.current = null;
         }
 
-        // Long-press ja abriu o menu de contexto — apenas limpa o estado
         if (touchStartRef.current?.longPressFired) {
             touchStartRef.current = null;
             currentTouchId.current = null;
@@ -624,7 +626,7 @@ export function useMobileTabletop({
                     finalizarArrasto();
                     if (uiState.camadaSendoArrastada && isMaster) {
                         const camadaId = uiState.camadaSendoArrastada.camada.id;
-                        const camadaData = fov.camadasNevoa.find(c => c.id === camadaId);
+                        const camadaData = fov.camadasNevoa.find((c: CamadaNevoa) => c.id === camadaId);
                         if (camadaData) {
                             fov.atualizarPosicaoCamada(camadaId, camadaData.x, camadaData.y);
                         }
@@ -636,7 +638,7 @@ export function useMobileTabletop({
             if (resizeInProgressRef.current || uiState.tokenRedimensionando || uiState.camadaRedimensionando) {
                 if (uiState.tokenRedimensionando) {
                     const tokenId = uiState.tokenRedimensionando.token.id;
-                    const tokenData = tokensState.find((t) => t.id === tokenId);
+                    const tokenData = tokensState.find((t: Token) => t.id === tokenId);
                     if (tokenData && salvarToken) {
                         salvarToken(tokenId, {
                             escala: tokenData.escala,
@@ -646,7 +648,6 @@ export function useMobileTabletop({
                     }
                 }
 
-                // Finalizar captura de histórico para redimensionamento de token
                 if (uiState.tokenRedimensionando && isMaster && finalizarCapturaArrasto) {
                     finalizarCapturaArrasto();
                 }
@@ -668,7 +669,6 @@ export function useMobileTabletop({
                 }
             }
         } else if (!touchStartRef.current?.hasMoved && !touchStartRef.current?.token) {
-            // Toque em espaço vazio → desselecionar
             uiDispatch({ type: 'SELECT_TOKEN', payload: null });
             uiDispatch({ type: 'SELECT_CAMADA', payload: null });
         }
@@ -687,7 +687,7 @@ export function useMobileTabletop({
 
         uiDispatch({ type: 'SET_MOUSE_DOWN_INFO', payload: null });
         uiDispatch({ type: 'SET_UI_STATE', payload: { isClickingToken: false } });
-    }, [uiState, tokensState, fov, finalizarArrasto, isMaster, salvarToken, emitirSelecao, isTokenBloqueado, finalizarCapturaArrasto]);
+    }, [uiState, tokensState, fov, finalizarArrasto, isMaster, salvarToken, emitirSelecao, isTokenBloqueado, finalizarCapturaArrasto, resizeStartStateRef, resizeInProgressRef, dragInProgressRef, teveMovimentoRef, isRightClickDragRef, isDraggingRef, uiDispatch]);
 
     return {
         handleMouseDown: handleTouchStart,

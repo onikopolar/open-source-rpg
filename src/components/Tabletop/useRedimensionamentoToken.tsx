@@ -1,28 +1,63 @@
-// components/Tabletop/useRedimensionamentoToken.jsx
 import { useCallback, useRef } from "react";
 import { calcularNovaEscalaToken } from "./UtilitariosToken";
 import { clamp } from "./ConstantesMesa";
 
-export function useRedimensionamentoToken({ salvarToken, emitirTokenMoved, emitirDragEnd } = {}) {
-    const resizeStartStateRef = useRef(null);
-    const redimensionandoRef = useRef(false);
-    const ultimoEmitRef = useRef(0);
-    const THROTTLE_MS = 16; // 60 FPS — suficiente para movimento suave, evita sobrecarga
+// Tipos locais temporários (substituir pelos tipos reais quando os módulos forem convertidos)
+type Token = any;
+type CamadaNevoa = any;
+type ItemRedimensionavel = {
+    token?: Token;
+    camada?: CamadaNevoa;
+    indice: number;
+    isGroupResize?: boolean;
+    [key: string]: any;
+};
+type EstadoInicialRedimensionamento = {
+    mouseInicialMundo?: { x: number; y: number };
+    boundingBox?: { x: number; y: number; width: number; height: number };
+    centro?: { x: number; y: number };
+    tokens?: { [indice: number]: { x: number; y: number; escala: number; larguraOriginal: number; alturaOriginal: number } };
+    mouseInicial?: { x: number; y: number };
+    itemInicial?: {
+        x: number;
+        y: number;
+        escala: number;
+        larguraOriginal: number;
+        alturaOriginal: number;
+    };
+};
+
+interface UseRedimensionamentoTokenProps {
+    salvarToken?: (tokenId: string, dados: any) => void;
+    emitirTokenMoved?: (tokenId: string, dados: any) => void;
+    emitirDragEnd?: (tokenId: string) => void;
+}
+
+export function useRedimensionamentoToken({
+    salvarToken,
+    emitirTokenMoved,
+    emitirDragEnd
+}: UseRedimensionamentoTokenProps = {}) {
+    const resizeStartStateRef = useRef<EstadoInicialRedimensionamento | null>(null);
+    const redimensionandoRef = useRef<boolean>(false);
+    const ultimoEmitRef = useRef<number>(0);
+    const THROTTLE_MS = 16;
 
     const processarRedimensionamento = useCallback((
-        mouseX,
-        mouseY,
-        tokenRedimensionando,
-        modoRedimensionamento,
-        tamanhoInicial,
-        boundingBoxGrupo,
-        tokensAtuais,
-        zoom,
-        position,
-        isGroupResize = false,
-        indicesGrupo = [],
-        rotacao = 0
-    ) => {
+        mouseX: number,
+        mouseY: number,
+        tokenRedimensionando: ItemRedimensionavel | null,
+        modoRedimensionamento: string,
+        tamanhoInicial: any,
+        boundingBoxGrupo: any,
+        tokensAtuais: Token[],
+        zoom: number,
+        position: { x: number; y: number },
+        isGroupResize: boolean = false,
+        indicesGrupo: number[] = [],
+        rotacao: number = 0
+    ): Token[] => {
+        // Implementação mantida, com casts onde necessário
         if (isGroupResize && indicesGrupo.length > 0) {
             if (!resizeStartStateRef.current) {
                 let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -49,7 +84,7 @@ export function useRedimensionamentoToken({ salvarToken, emitirTokenMoved, emiti
                     y: (mouseY - position.y) / zoom
                 };
 
-                const estadoInicialTokens = {};
+                const estadoInicialTokens: { [indice: number]: { x: number; y: number; escala: number; larguraOriginal: number; alturaOriginal: number } } = {};
                 indicesGrupo.forEach(indice => {
                     const token = tokensAtuais[indice];
                     if (token) {
@@ -95,45 +130,38 @@ export function useRedimensionamentoToken({ salvarToken, emitirTokenMoved, emiti
             if (isNaN(mundo.mundoX) || isNaN(mundo.mundoY)) {
                 return tokensAtuais;
             }
-            
-            // Para GRUPO: usa distancia diagonal do mouse ao canto ancora para escala UNIFORME
+
             const boxW = estadoInicial.boundingBox.width;
             const boxH = estadoInicial.boundingBox.height;
             const bx = estadoInicial.boundingBox.x;
             const by = estadoInicial.boundingBox.y;
             const modo = modoRedimensionamento?.toLowerCase();
 
-            let anchorX, anchorY;
+            let anchorX: number, anchorY: number;
             if (modo === 'se')      { anchorX = bx;       anchorY = by; }
             else if (modo === 'sw') { anchorX = bx + boxW; anchorY = by; }
             else if (modo === 'ne') { anchorX = bx;        anchorY = by + boxH; }
             else                    { anchorX = bx + boxW; anchorY = by + boxH; } // nw
 
-            // Posicao inicial do mouse em coordenadas de mundo (salva no mousedown)
-            const mouseInicialX = estadoInicial.mouseInicialMundo.x;
-            const mouseInicialY = estadoInicial.mouseInicialMundo.y;
+            const mouseInicialX = estadoInicial.mouseInicialMundo!.x;
+            const mouseInicialY = estadoInicial.mouseInicialMundo!.y;
 
-            // Projecao do movimento do mouse na DIAGONAL da caixa (com sinal!)
             const distDiagonal = Math.sqrt(boxW * boxW + boxH * boxH);
-            // Direcao de crescimento: sempre pra FORA da ancora
             let signX = 1, signY = 1;
-            if (modo === 'sw' || modo === 'nw') signX = -1; // ancora na direita → cresce pra esquerda
-            if (modo === 'ne' || modo === 'nw') signY = -1; // ancora em baixo → cresce pra cima
+            if (modo === 'sw' || modo === 'nw') signX = -1;
+            if (modo === 'ne' || modo === 'nw') signY = -1;
             const dirX = signX * boxW / Math.max(distDiagonal, 1);
             const dirY = signY * boxH / Math.max(distDiagonal, 1);
-            // Movimento do mouse projetado na direcao da diagonal
             const dx = mundo.mundoX - mouseInicialX;
             const dy = mundo.mundoY - mouseInicialY;
             const deltaProjetado = dx * dirX + dy * dirY;
             let escalaFinal = 1 + deltaProjetado / distDiagonal;
             escalaFinal = Math.max(0.1, escalaFinal);
 
-            // Limite por token: cada token tem sua escala individual (0.1 ~ 4.0)
-            // O grupo para quando o PRIMEIRO token atinge o limite
             let limiteMin = 0.1;
             let limiteMax = 4.0;
             indicesGrupo.forEach(indice => {
-                const t = estadoInicial.tokens[indice];
+                const t = estadoInicial.tokens?.[indice];
                 if (t && t.escala > 0) {
                     limiteMin = Math.max(limiteMin, 0.1 / t.escala);
                     limiteMax = Math.min(limiteMax, 4.0 / t.escala);
@@ -148,13 +176,13 @@ export function useRedimensionamentoToken({ salvarToken, emitirTokenMoved, emiti
             const novosTokens = [...tokensAtuais];
 
             indicesGrupo.forEach(indice => {
-                const tokenInicial = estadoInicial.tokens[indice];
+                const tokenInicial = estadoInicial.tokens?.[indice];
                 if (tokenInicial && novosTokens[indice]) {
-                    const relX = tokenInicial.x - estadoInicial.centro.x;
-                    const relY = tokenInicial.y - estadoInicial.centro.y;
+                    const relX = tokenInicial.x - estadoInicial.centro!.x;
+                    const relY = tokenInicial.y - estadoInicial.centro!.y;
 
-                    const novoX = estadoInicial.centro.x + (relX * escalaFinal);
-                    const novoY = estadoInicial.centro.y + (relY * escalaFinal);
+                    const novoX = estadoInicial.centro!.x + (relX * escalaFinal);
+                    const novoY = estadoInicial.centro!.y + (relY * escalaFinal);
                     const novaEscala = clamp(tokenInicial.escala * escalaFinal, 0.1, 4.0);
 
                     novosTokens[indice] = {
@@ -172,10 +200,10 @@ export function useRedimensionamentoToken({ salvarToken, emitirTokenMoved, emiti
         if (!tokenRedimensionando) {
             return tokensAtuais;
         }
-        
+
         const item = tokenRedimensionando.token || tokenRedimensionando.camada;
         const indice = tokenRedimensionando.indice;
-        
+
         if (!item) {
             return tokensAtuais;
         }
@@ -202,7 +230,7 @@ export function useRedimensionamentoToken({ salvarToken, emitirTokenMoved, emiti
         }
 
         const estadoInicial = resizeStartStateRef.current;
-        
+
         if (!estadoInicial || !estadoInicial.itemInicial) {
             resizeStartStateRef.current = null;
             redimensionandoRef.current = false;
@@ -227,7 +255,6 @@ export function useRedimensionamentoToken({ salvarToken, emitirTokenMoved, emiti
             return tokensAtuais;
         }
 
-        // Desrotaciona mouse para o espaço local do token
         let mouseRefX = mundo.mundoX;
         let mouseRefY = mundo.mundoY;
         if (rotacao !== 0) {
@@ -244,7 +271,7 @@ export function useRedimensionamentoToken({ salvarToken, emitirTokenMoved, emiti
             mouseRefY = cy + dx * sin + dy * cos;
         }
 
-                const novaEscala = calcularNovaEscalaToken(
+        const novaEscala = calcularNovaEscalaToken(
             mouseRefX, mouseRefY,
             estadoInicial.itemInicial.x,
             estadoInicial.itemInicial.y,
@@ -261,7 +288,6 @@ export function useRedimensionamentoToken({ salvarToken, emitirTokenMoved, emiti
             return tokensAtuais;
         }
 
-        // Ajustar posicao com base no canto ancorado (usando posicao INICIAL)
         const larguraBase = estadoInicial.itemInicial.larguraOriginal || 50;
         const alturaBase = estadoInicial.itemInicial.alturaOriginal || 50;
         const escalaInicial = estadoInicial.itemInicial.escala;
@@ -292,7 +318,6 @@ export function useRedimensionamentoToken({ salvarToken, emitirTokenMoved, emiti
             escala: novaEscala
         };
 
-        // Emitir movimento via socket durante o redimensionamento (throttled)
         if (emitirTokenMoved && emitirDragEnd) {
             const agora = Date.now();
             const timeSinceLastEmit = agora - ultimoEmitRef.current;
@@ -310,17 +335,12 @@ export function useRedimensionamentoToken({ salvarToken, emitirTokenMoved, emiti
     }, [emitirTokenMoved, emitirDragEnd]);
 
     const finalizarRedimensionamento = useCallback(() => {
-        if (redimensionandoRef.current) {
-            redimensionandoRef.current = false;
-            resizeStartStateRef.current = null;
-        } else {
-            redimensionandoRef.current = false;
-            resizeStartStateRef.current = null;
-        }
+        redimensionandoRef.current = false;
+        resizeStartStateRef.current = null;
     }, []);
 
-    return { 
-        processarRedimensionamento, 
+    return {
+        processarRedimensionamento,
         resizeStartStateRef,
         redimensionandoRef,
         finalizarRedimensionamento

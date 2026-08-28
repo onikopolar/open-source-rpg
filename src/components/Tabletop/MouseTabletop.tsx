@@ -1,9 +1,53 @@
-// src/components/Tabletop/MouseTabletop.jsx
-import React, { useCallback, useRef } from "react";
+import { useCallback, useRef } from "react";
 import { calcularPosicoesBolinhas } from './useSelecaoToken';
 
 const MOVE_THRESHOLD = 5;
-const THROTTLE_MS = 16; // 60 FPS — suficiente para movimento suave, evita sobrecarga
+const THROTTLE_MS = 16;
+
+// Tipos temporários (serão substituídos pelos tipos reais quando os hooks forem convertidos)
+type Token = any;
+type CamadaNevoa = any;
+type EstadoUI = any;
+type TokenComInfo = any;
+type CamadaComInfo = any;
+
+interface MouseTabletopProps {
+    containerRef: React.RefObject<HTMLDivElement | null>;
+    dragStartRef: React.MutableRefObject<{ x: number; y: number }>;
+    resizeStartStateRef: React.MutableRefObject<any>;
+    isDraggingRef: React.MutableRefObject<boolean>;
+    dragInProgressRef: React.MutableRefObject<boolean>;
+    resizeInProgressRef: React.MutableRefObject<boolean>;
+    teveMovimentoRef: React.MutableRefObject<boolean>;
+    isRightClickDragRef: React.MutableRefObject<boolean>;
+    rafRef: React.MutableRefObject<number | null>;
+    uiState: EstadoUI;
+    uiStateRef: React.MutableRefObject<EstadoUI>;
+    uiDispatch: React.Dispatch<any>;
+    tokensState: Token[];
+    emitirSelecao: (tokenId: string) => void;
+    emitirDragStart: (tokenId: string) => void;
+    tokensComInfo: TokenComInfo[];
+    camadasComInfo: CamadaComInfo[];
+    converterMouseParaMundo: (mouseX: number, mouseY: number) => { x: number; y: number };
+    verificarSeMouseSobreToken: (mouseX: number, mouseY: number, botao: string) => any;
+    tokenEstaNaAreaSelecao: (token: TokenComInfo, area: any) => boolean;
+    restringirPosicao: (x: number, y: number) => { x: number; y: number };
+    processarArrastoToken: (...args: any[]) => Token[];
+    processarRedimensionamento: (...args: any[]) => Token[];
+    setStateDirect: (tokens: Token[]) => void;
+    atualizarToken: (tokenId: string, dados: any) => Promise<any>;
+    fov: any;
+    trazerTokenParaFrente: (tokenId: string) => void;
+    socket: any;
+    tabletopId: string;
+    salvarToken: (tokenId: string, dados: any) => void;
+    emitirTokenMoved: (tokenId: string, dados: any) => void;
+    emitirDragEnd: (tokenId: string) => void;
+    isMaster: boolean;
+    iniciarCapturaArrasto: () => void;
+    finalizarCapturaArrasto: () => void;
+}
 
 export function useMouseTabletop({
     containerRef,
@@ -36,27 +80,25 @@ export function useMouseTabletop({
     socket,
     tabletopId,
     salvarToken,
-        emitirTokenMoved,
+    emitirTokenMoved,
     emitirDragEnd,
     isMaster,
     iniciarCapturaArrasto,
     finalizarCapturaArrasto
-}) {
+}: MouseTabletopProps) {
 
-    const ultimoEmitRef = useRef(0);
-    const ultimoEmitCamadaRef = useRef(0);
-    const dragStartEmitidoRef = useRef(false);
-    const movimentoIniciadoRef = useRef(false);
+    const ultimoEmitRef = useRef<number>(0);
+    const ultimoEmitCamadaRef = useRef<number>(0);
+    const dragStartEmitidoRef = useRef<boolean>(false);
+    const movimentoIniciadoRef = useRef<boolean>(false);
 
-    const isTokenBloqueado = useCallback((tokenId, token) => {
+    const isTokenBloqueado = useCallback((tokenId: string, token: Token) => {
         if (uiState.tokensBloqueados[tokenId] === true) return true;
-        // Player não pode interagir com token dentro da névoa
         if (!isMaster && token && fov?.estaCoberto && fov.estaCoberto(token.x, token.y)) return true;
         return false;
     }, [uiState.tokensBloqueados, isMaster, fov]);
 
-    // Detecção de bolinhas de redimensionamento — acessa tokensComInfo direto pra pegar rotação
-    const verificarResizeHandle = useCallback((mouseX, mouseY, tokenTelaX, tokenTelaY, larguraTela, alturaTela, rotacao = 0) => {
+    const verificarResizeHandle = useCallback((mouseX: number, mouseY: number, tokenTelaX: number, tokenTelaY: number, larguraTela: number, alturaTela: number, rotacao: number = 0) => {
         const { posicoes, raioDetecao } = calcularPosicoesBolinhas(tokenTelaX, tokenTelaY, larguraTela, alturaTela, uiState.zoom, rotacao);
         for (const bolinha of posicoes) {
             const dx = mouseX - bolinha.x;
@@ -66,12 +108,12 @@ export function useMouseTabletop({
         return null;
     }, [uiState.zoom]);
 
-    const getPosicaoTela = useCallback((token) => ({
+    const getPosicaoTela = useCallback((token: Token) => ({
         x: (token.x * uiState.zoom) + uiState.position.x,
         y: (token.y * uiState.zoom) + uiState.position.y
     }), [uiState.zoom, uiState.position]);
 
-    const getDimensoesTela = useCallback((token) => {
+    const getDimensoesTela = useCallback((token: Token) => {
         const larguraMundo = (token.larguraOriginal || 50) * (token.escala || 1);
         const alturaMundo = (token.alturaOriginal || 50) * (token.escala || 1);
         return {
@@ -80,7 +122,7 @@ export function useMouseTabletop({
         };
     }, [uiState.zoom]);
 
-        const iniciarRedimensionamento = useCallback((token, indice, canto, offset, isGroupResize = false, boundingBoxGrupo = null) => {
+    const iniciarRedimensionamento = useCallback((token: Token, indice: number, canto: string, offset: { x: number; y: number }, isGroupResize: boolean = false, boundingBoxGrupo: any = null) => {
         const larguraMundo = (token.larguraOriginal || 50) * (token.escala || 1);
         const alturaMundo = (token.alturaOriginal || 50) * (token.escala || 1);
 
@@ -106,14 +148,13 @@ export function useMouseTabletop({
                 isGroupResize
             }
         });
-        
-                // Iniciar captura de histórico para redimensionamento de token (não névoa)
+
         if (isMaster && iniciarCapturaArrasto && (!token.tipo || token.tipo !== 'nevoa')) {
             iniciarCapturaArrasto();
         }
     }, [uiDispatch, resizeStartStateRef, isMaster, iniciarCapturaArrasto]);
 
-    const iniciarArrastoToken = useCallback((tokenInfo, offsetX, offsetY) => {
+    const iniciarArrastoToken = useCallback((tokenInfo: any, offsetX: number, offsetY: number) => {
         uiDispatch({
             type: 'START_TOKEN_DRAG',
             payload: {
@@ -126,11 +167,11 @@ export function useMouseTabletop({
         dragInProgressRef.current = true;
     }, [uiDispatch, isDraggingRef, dragInProgressRef]);
 
-        const finalizarArrasto = useCallback(() => {
+    const finalizarArrasto = useCallback(() => {
         if (dragInProgressRef.current && (uiState.tokenSendoArrastado || uiState.camadaSendoArrastada || uiState.tokensSelecionados.length > 0)) {
             if (uiState.tokenSendoArrastado) {
                 const tokenId = uiState.tokenSendoArrastado.token.id;
-                const tokenData = tokensState.find((t) => t.id === tokenId);
+                const tokenData = tokensState.find((t: Token) => t.id === tokenId);
                 if (tokenData) {
                     if (emitirDragEnd) emitirDragEnd(tokenId);
                     if (salvarToken) salvarToken(tokenId, { x: tokenData.x, y: tokenData.y });
@@ -150,7 +191,6 @@ export function useMouseTabletop({
                 uiDispatch({ type: 'SELECT_CAMADA', payload: null });
             }
 
-            // Finalizar captura de histórico se houve movimento
             if (teveMovimentoRef.current && isMaster && finalizarCapturaArrasto) {
                 finalizarCapturaArrasto();
             }
@@ -160,7 +200,7 @@ export function useMouseTabletop({
         }
     }, [uiState, tokensState, emitirDragEnd, salvarToken, uiDispatch, teveMovimentoRef, dragInProgressRef, isMaster, finalizarCapturaArrasto]);
 
-    const handleMouseDown = useCallback((event) => {
+    const handleMouseDown = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
         const container = containerRef.current;
         if (!container) return;
 
@@ -178,15 +218,12 @@ export function useMouseTabletop({
             return;
         }
 
-        // BOTÃO DIREITO
         if (event.button === 2) {
             event.preventDefault();
 
-            // 1. Verificar token primeiro
             const tokenSobre = verificarSeMouseSobreToken(mouseX, mouseY, 'direito');
             if (tokenSobre) {
                 const tokenBloqueado = isTokenBloqueado(tokenSobre.token.id, tokenSobre.token);
-                // Guarda info para menu de contexto no mouseup (se nao houver movimento)
                 uiDispatch({
                     type: 'SET_MOUSE_DOWN_INFO',
                     payload: {
@@ -198,20 +235,15 @@ export function useMouseTabletop({
                         isBlocked: tokenBloqueado
                     }
                 });
-                // Botao direito SEMPRE faz pan da viewport, nunca arrasta token.
-                // Isso permite navegar sobre tokens e nevoas sem move-los.
                 uiDispatch({ type: 'SET_UI_STATE', payload: { isClickingToken: true, isDragging: true } });
                 dragStartRef.current = { x: event.clientX - uiState.position.x, y: event.clientY - uiState.position.y };
                 isRightClickDragRef.current = true;
                 return;
             }
 
-            // 2. Verificar camada (apenas mestre) — permite pan na névoa também
             const { x: mundoX, y: mundoY } = converterMouseParaMundo(mouseX, mouseY);
             const camada = fov.encontrarCamadaNaPosicao(mundoX, mundoY);
             if (camada && isMaster) {
-                // Guarda referência da camada para possível menu de contexto no mouseup
-                // (se não houver movimento significativo)
                 uiDispatch({
                     type: 'SET_MOUSE_DOWN_INFO',
                     payload: {
@@ -222,146 +254,136 @@ export function useMouseTabletop({
                         isFogClick: true
                     }
                 });
-                // Inicia pan da viewport (mesmo dentro da névoa)
                 uiDispatch({ type: 'SET_UI_STATE', payload: { isDragging: true } });
                 dragStartRef.current = { x: event.clientX - uiState.position.x, y: event.clientY - uiState.position.y };
                 isRightClickDragRef.current = true;
                 return;
             }
 
-            // 3. Área vazia
             uiDispatch({ type: 'SET_UI_STATE', payload: { isDragging: true } });
             dragStartRef.current = { x: event.clientX - uiState.position.x, y: event.clientY - uiState.position.y };
             isRightClickDragRef.current = true;
             return;
         }
 
-        // BOTÃO ESQUERDO (modo normal, não desenho)
         if (event.button === 0 && !fov.modoDesenho) {
             teveMovimentoRef.current = false;
             dragStartEmitidoRef.current = false;
             movimentoIniciadoRef.current = false;
 
-            // 1. Verificar token primeiro (independente de névoa)
             const tokenSobre = verificarSeMouseSobreToken(mouseX, mouseY, 'esquerdo');
             if (tokenSobre) {
-                // Se o token clicado faz parte de uma seleção múltipla, pula para o handler de grupo
                 const fazParteDeGrupo = uiState.tokensSelecionados.length > 1 &&
                     uiState.tokensSelecionados.includes(tokenSobre.indice);
-                
+
                 if (!fazParteDeGrupo) {
-                const tokenBloqueado = isTokenBloqueado(tokenSobre.token.id, tokenSobre.token);
-                if (tokenBloqueado) {
-                    uiDispatch({ type: 'SET_FEEDBACK', payload: { message: 'Token bloqueado', type: 'warning' } });
-                    event.preventDefault();
-                    return;
-                }
-
-                const tokenId = tokenSobre.token.id;
-                const indiceAtual = tokenSobre.indice;
-
-                const posicao = { x: tokenSobre.telaX, y: tokenSobre.telaY };
-                const dimensoes = { largura: tokenSobre.larguraTela, altura: tokenSobre.alturaTela };
-                const tokenRotacao = tokensComInfo[tokenSobre.indice]?.rotacao || 0;
-                const canto = verificarResizeHandle(mouseX, mouseY, posicao.x, posicao.y, dimensoes.largura, dimensoes.altura, tokenRotacao);
-
-                if (canto) {
-                    iniciarRedimensionamento(tokenSobre.token, indiceAtual, canto, { x: mouseX - posicao.x, y: mouseY - posicao.y });
-                    event.preventDefault();
-                    return;
-                }
-
-                uiDispatch({ type: 'SELECT_TOKEN', payload: indiceAtual });
-
-                if (emitirSelecao && !dragInProgressRef.current && !resizeInProgressRef.current) {
-                    emitirSelecao(tokenId);
-                }
-
-                                iniciarArrastoToken(
-                    { token: tokenSobre.token, indice: indiceAtual, telaX: tokenSobre.telaX, telaY: tokenSobre.telaY, isGroupDrag: false },
-                    mouseX - tokenSobre.telaX,
-                    mouseY - tokenSobre.telaY
-                );
-
-                // IMPORTANTE: trazerTokenParaFrente DEPOIS de SELECT_TOKEN e iniciarArrastoToken
-                if (trazerTokenParaFrente) {
-                    trazerTokenParaFrente(tokenId);
-                }
-                
-                if (isMaster && iniciarCapturaArrasto) {
-                    iniciarCapturaArrasto();
-                }
-                event.preventDefault();
-                return;
-                } // fim if (!fazParteDeGrupo)
-                // Se fazParteDeGrupo, cai direto no handler de grupo (step 3)
-            }
-
-            // 2. Verificar camada (apenas mestre) — pula se já encontramos token no grupo
-            if (!tokenSobre) {
-            const { x: mundoX, y: mundoY } = converterMouseParaMundo(mouseX, mouseY);
-            const camadaEncontrada = fov.encontrarCamadaNaPosicao(mundoX, mundoY);
-            if (camadaEncontrada && isMaster) {
-                const itemComInfo = camadasComInfo.find(c => c.id === camadaEncontrada.id);
-                if (!itemComInfo) return;
-
-                // Verificar se a camada esta bloqueada
-                if (uiState.camadasBloqueadas?.[camadaEncontrada.id]) {
-                    uiDispatch({ type: 'SELECT_CAMADA', payload: itemComInfo.indice });
-                    uiDispatch({ type: 'SET_FEEDBACK', payload: { message: 'Camada bloqueada', type: 'warning' } });
-                    event.preventDefault();
-                    return;
-                }
-
-                const indiceCamada = itemComInfo.indice;
-                const itemClicado = { ...camadaEncontrada, indice: indiceCamada, tipo: 'nevoa', nome: 'Névoa' };
-
-                const canto = verificarResizeHandle(
-                    mouseX, mouseY,
-                    itemComInfo.posicaoTela.x, itemComInfo.posicaoTela.y,
-                    itemComInfo.tamanhoTela.larguraTela, itemComInfo.tamanhoTela.alturaTela,
-                    0 // camadas de névoa não têm rotação
-                );
-
-                if (canto) {
-                    iniciarRedimensionamento(itemClicado, indiceCamada, canto, {
-                        x: mouseX - itemComInfo.posicaoTela.x,
-                        y: mouseY - itemComInfo.posicaoTela.y
-                    });
-                    event.preventDefault();
-                    return;
-                }
-
-                uiDispatch({ type: 'SELECT_CAMADA', payload: indiceCamada });
-                uiDispatch({
-                    type: 'START_DRAG',
-                    payload: {
-                        tipo: 'nevoa',
-                        item: itemClicado,
-                        indice: indiceCamada,
-                        offset: {
-                            offsetX: mouseX - itemComInfo.posicaoTela.x,
-                            offsetY: mouseY - itemComInfo.posicaoTela.y,
-                            telaX: itemComInfo.posicaoTela.x,
-                            telaY: itemComInfo.posicaoTela.y,
-                            mouseX, mouseY
-                        }
+                    const tokenBloqueado = isTokenBloqueado(tokenSobre.token.id, tokenSobre.token);
+                    if (tokenBloqueado) {
+                        uiDispatch({ type: 'SET_FEEDBACK', payload: { message: 'Token bloqueado', type: 'warning' } });
+                        event.preventDefault();
+                        return;
                     }
-                });
-                isDraggingRef.current = true;
-                dragInProgressRef.current = true;
-                event.preventDefault();
-                return;
-            }
-            } // fim if (!tokenSobre) — pula camada quando token já encontrado no grupo
 
-            // 3. Lógica para múltiplos tokens selecionados (arrasto/redimensionamento de grupo)
+                    const tokenId = tokenSobre.token.id;
+                    const indiceAtual = tokenSobre.indice;
+
+                    const posicao = { x: tokenSobre.telaX, y: tokenSobre.telaY };
+                    const dimensoes = { largura: tokenSobre.larguraTela, altura: tokenSobre.alturaTela };
+                    const tokenRotacao = tokensComInfo[tokenSobre.indice]?.rotacao || 0;
+                    const canto = verificarResizeHandle(mouseX, mouseY, posicao.x, posicao.y, dimensoes.largura, dimensoes.altura, tokenRotacao);
+
+                    if (canto) {
+                        iniciarRedimensionamento(tokenSobre.token, indiceAtual, canto, { x: mouseX - posicao.x, y: mouseY - posicao.y });
+                        event.preventDefault();
+                        return;
+                    }
+
+                    uiDispatch({ type: 'SELECT_TOKEN', payload: indiceAtual });
+
+                    if (emitirSelecao && !dragInProgressRef.current && !resizeInProgressRef.current) {
+                        emitirSelecao(tokenId);
+                    }
+
+                    iniciarArrastoToken(
+                        { token: tokenSobre.token, indice: indiceAtual, telaX: tokenSobre.telaX, telaY: tokenSobre.telaY, isGroupDrag: false },
+                        mouseX - tokenSobre.telaX,
+                        mouseY - tokenSobre.telaY
+                    );
+
+                    if (trazerTokenParaFrente) {
+                        trazerTokenParaFrente(tokenId);
+                    }
+
+                    if (isMaster && iniciarCapturaArrasto) {
+                        iniciarCapturaArrasto();
+                    }
+                    event.preventDefault();
+                    return;
+                }
+            }
+
+            if (!tokenSobre) {
+                const { x: mundoX, y: mundoY } = converterMouseParaMundo(mouseX, mouseY);
+                const camadaEncontrada = fov.encontrarCamadaNaPosicao(mundoX, mundoY);
+                if (camadaEncontrada && isMaster) {
+                    const itemComInfo = camadasComInfo.find((c: CamadaComInfo) => c.id === camadaEncontrada.id);
+                    if (!itemComInfo) return;
+
+                    if (uiState.camadasBloqueadas?.[camadaEncontrada.id]) {
+                        uiDispatch({ type: 'SELECT_CAMADA', payload: itemComInfo.indice });
+                        uiDispatch({ type: 'SET_FEEDBACK', payload: { message: 'Camada bloqueada', type: 'warning' } });
+                        event.preventDefault();
+                        return;
+                    }
+
+                    const indiceCamada = itemComInfo.indice;
+                    const itemClicado = { ...camadaEncontrada, indice: indiceCamada, tipo: 'nevoa', nome: 'Névoa' };
+
+                    const canto = verificarResizeHandle(
+                        mouseX, mouseY,
+                        itemComInfo.posicaoTela.x, itemComInfo.posicaoTela.y,
+                        itemComInfo.tamanhoTela.larguraTela, itemComInfo.tamanhoTela.alturaTela,
+                        0
+                    );
+
+                    if (canto) {
+                        iniciarRedimensionamento(itemClicado, indiceCamada, canto, {
+                            x: mouseX - itemComInfo.posicaoTela.x,
+                            y: mouseY - itemComInfo.posicaoTela.y
+                        });
+                        event.preventDefault();
+                        return;
+                    }
+
+                    uiDispatch({ type: 'SELECT_CAMADA', payload: indiceCamada });
+                    uiDispatch({
+                        type: 'START_DRAG',
+                        payload: {
+                            tipo: 'nevoa',
+                            item: itemClicado,
+                            indice: indiceCamada,
+                            offset: {
+                                offsetX: mouseX - itemComInfo.posicaoTela.x,
+                                offsetY: mouseY - itemComInfo.posicaoTela.y,
+                                telaX: itemComInfo.posicaoTela.x,
+                                telaY: itemComInfo.posicaoTela.y,
+                                mouseX, mouseY
+                            }
+                        }
+                    });
+                    isDraggingRef.current = true;
+                    dragInProgressRef.current = true;
+                    event.preventDefault();
+                    return;
+                }
+            }
+
             if (uiState.tokensSelecionados.length > 1) {
                 const tokensSelecionadosInfo = uiState.tokensSelecionados
-                    .map(indice => tokensComInfo[indice])
-                    .filter(token => token && !token.bloqueado);
+                    .map((indice: number) => tokensComInfo[indice])
+                    .filter((token: TokenComInfo) => token && !token.bloqueado);
 
-                const anyBlocked = uiState.tokensSelecionados.some(indice => {
+                const anyBlocked = uiState.tokensSelecionados.some((indice: number) => {
                     const token = tokensState[indice];
                     return token && isTokenBloqueado(token.id, token);
                 });
@@ -374,26 +396,26 @@ export function useMouseTabletop({
 
                 if (tokensSelecionadosInfo.length > 0) {
                     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-                    tokensSelecionadosInfo.forEach(token => {
+                    tokensSelecionadosInfo.forEach((token: TokenComInfo) => {
                         minX = Math.min(minX, token.posicaoTela.x);
                         minY = Math.min(minY, token.posicaoTela.y);
                         maxX = Math.max(maxX, token.posicaoTela.x + token.tamanhoTela.larguraTela);
                         maxY = Math.max(maxY, token.posicaoTela.y + token.tamanhoTela.alturaTela);
                     });
 
-                    const tokenClicadoDoGrupo = tokensSelecionadosInfo.find(token =>
+                    const tokenClicadoDoGrupo = tokensSelecionadosInfo.find((token: TokenComInfo) =>
                         mouseX >= token.posicaoTela.x && mouseX <= token.posicaoTela.x + token.tamanhoTela.larguraTela &&
                         mouseY >= token.posicaoTela.y && mouseY <= token.posicaoTela.y + token.tamanhoTela.alturaTela
                     );
 
                     if (tokenClicadoDoGrupo) {
                         const primeiroTokenGrupo = tokensSelecionadosInfo[0];
-                                                iniciarArrastoToken(
+                        iniciarArrastoToken(
                             { token: primeiroTokenGrupo, indice: primeiroTokenGrupo.indice, telaX: primeiroTokenGrupo.posicaoTela.x, telaY: primeiroTokenGrupo.posicaoTela.y, isGroupDrag: true },
                             mouseX - primeiroTokenGrupo.posicaoTela.x,
                             mouseY - primeiroTokenGrupo.posicaoTela.y
                         );
-                        
+
                         if (isMaster && iniciarCapturaArrasto) {
                             iniciarCapturaArrasto();
                         }
@@ -407,7 +429,7 @@ export function useMouseTabletop({
 
                     if (mouseNaBorda) {
                         let minXMundo = Infinity, minYMundo = Infinity, maxXMundo = -Infinity, maxYMundo = -Infinity;
-                        tokensSelecionadosInfo.forEach(token => {
+                        tokensSelecionadosInfo.forEach((token: TokenComInfo) => {
                             minXMundo = Math.min(minXMundo, token.x);
                             minYMundo = Math.min(minYMundo, token.y);
                             maxXMundo = Math.max(maxXMundo, token.x + (token.larguraOriginal * token.escala));
@@ -431,7 +453,6 @@ export function useMouseTabletop({
                 }
             }
 
-            // 4. Token já selecionado individualmente (possível redimensionamento)
             if (uiState.tokenSelecionado !== null) {
                 const token = tokensState[uiState.tokenSelecionado];
                 if (token && !isTokenBloqueado(token.id, token)) {
@@ -447,7 +468,6 @@ export function useMouseTabletop({
                 }
             }
 
-            // 5. Área vazia (inicia área de seleção)
             uiDispatch({
                 type: 'SET_MOUSE_DOWN_INFO',
                 payload: { mouseX, mouseY, timestamp: Date.now(), isLeftClick: true, isBlankArea: true }
@@ -459,7 +479,7 @@ export function useMouseTabletop({
         iniciarArrastoToken, emitirSelecao, dragInProgressRef, resizeInProgressRef, trazerTokenParaFrente, teveMovimentoRef,
         dragStartRef, isRightClickDragRef, isDraggingRef, isMaster]);
 
-    const handleMouseMove = useCallback((event) => {
+    const handleMouseMove = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
         if (rafRef.current) cancelAnimationFrame(rafRef.current);
 
         rafRef.current = requestAnimationFrame(() => {
@@ -497,7 +517,7 @@ export function useMouseTabletop({
 
             if (uiState.ui.isSelectingArea) {
                 uiDispatch({ type: 'UPDATE_AREA_SELECTION', payload: { x: mouseX, y: mouseY } });
-                const tokensNaArea = [];
+                const tokensNaArea: number[] = [];
                 for (let i = 0; i < tokensComInfo.length; i++) {
                     const token = tokensComInfo[i];
                     const escondidoNevoa = !isMaster && fov?.estaCoberto && fov.estaCoberto(token.x, token.y);
@@ -510,8 +530,6 @@ export function useMouseTabletop({
                 return;
             }
 
-            // Usa uiStateRef para zoom/position atualizados em tempo real.
-            // Evita stale closure que causava teleporte do token/viewport.
             const s = uiStateRef?.current ?? uiState;
 
             if (uiState.tokenSendoArrastado || uiState.camadaSendoArrastada) {
@@ -523,7 +541,6 @@ export function useMouseTabletop({
                     return;
                 }
 
-                // Inicio do arrasto (primeiro frame)
                 if (!dragStartEmitidoRef.current && !isNevoa) {
                     dragStartEmitidoRef.current = true;
                 }
@@ -559,8 +576,8 @@ export function useMouseTabletop({
                         ultimoEmitRef.current = agora;
 
                         if (itemInfo.isGroupDrag && uiState.tokensSelecionados.length > 1) {
-                            const posicoes = [];
-                            uiState.tokensSelecionados.forEach((idx) => {
+                            const posicoes: { id: string; x: number; y: number }[] = [];
+                            uiState.tokensSelecionados.forEach((idx: number) => {
                                 const token = novosTokens[idx];
                                 if (token) {
                                     posicoes.push({ id: token.id, x: token.x, y: token.y });
@@ -611,7 +628,7 @@ export function useMouseTabletop({
                 }
 
                 if (itemInfo.isGroupResize && indicesGrupo.length > 0) {
-                    const anyBlocked = indicesGrupo.some(indice => {
+                    const anyBlocked = indicesGrupo.some((indice: number) => {
                         const token = tokensState[indice];
                         return token && isTokenBloqueado(token.id, token);
                     });
@@ -629,7 +646,7 @@ export function useMouseTabletop({
                     }
                 }
 
-                                const arrayAtual = isNevoa ? fov.camadasNevoa : tokensState;
+                const arrayAtual = isNevoa ? fov.camadasNevoa : tokensState;
                 const tokenRotacao = !isNevoa ? (tokensComInfo[itemInfo.indice]?.rotacao || 0) : 0;
                 const novosTokens = processarRedimensionamento(
                     mouseX, mouseY, itemInfo, uiState.modoRedimensionamento,
@@ -649,14 +666,9 @@ export function useMouseTabletop({
                     setStateDirect(novosTokens);
                 }
 
-                // O emit do socket para tokens é feito pelo useRedimensionamentoToken
-                // (já inclui escala, x, y com throttle de 30fps). Não emitir aqui evita duplicação.
-                // Apenas névoa (camadas) emite aqui pois não passa por useRedimensionamentoToken.
-
-                                if (isNevoa) {
-                    // Emitir evento de atualização para névoa redimensionada
+                if (isNevoa) {
                     const camadaRedimensionada = novosTokens[itemInfo.indice];
-                                        if (camadaRedimensionada && socket?.connected && isMaster) {
+                    if (camadaRedimensionada && socket?.connected && isMaster) {
                         const agora = Date.now();
                         const timeSinceLastEmit = agora - ultimoEmitCamadaRef.current;
                         const emitir = timeSinceLastEmit >= THROTTLE_MS;
@@ -691,7 +703,7 @@ export function useMouseTabletop({
         processarArrastoToken, processarRedimensionamento, setStateDirect, socket, tabletopId, uiDispatch, fov, emitirDragStart,
         isTokenBloqueado, teveMovimentoRef, dragStartRef, isRightClickDragRef, rafRef, containerRef, emitirTokenMoved, isMaster]);
 
-    const handleMouseUp = useCallback((event) => {
+    const handleMouseUp = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
         const container = containerRef.current;
         if (!container) return;
 
@@ -700,7 +712,6 @@ export function useMouseTabletop({
         }
 
         if (event.button === 2) {
-            // Clique direito em token SEM movimento → menu de contexto
             if (uiState.mouseDownInfo && uiState.ui.isClickingToken && !teveMovimentoRef.current) {
                 const tokenSobre = uiState.mouseDownInfo.token;
                 const tokenIndice = tokenSobre.indice;
@@ -720,13 +731,11 @@ export function useMouseTabletop({
                         tokenIndice: tokenIndice,
                         tokenId: tokenSobre.token.id,
                         token: tokenSobre.token,
-                        // Multi-seleção: envia array de tokens selecionados para ações em lote
                         grupoSelecionado: grupoSelecionado ? uiState.tokensSelecionados : [],
                     }
                 });
             }
 
-            // Clique direito na névoa sem arrastar → menu de contexto da névoa
             if (uiState.mouseDownInfo?.isFogClick && !teveMovimentoRef.current) {
                 const camada = uiState.mouseDownInfo.camada;
                 uiDispatch({
@@ -740,7 +749,6 @@ export function useMouseTabletop({
                         camada
                     }
                 });
-                // Cancela o estado de pan que foi iniciado no mousedown
                 uiDispatch({ type: 'SET_UI_STATE', payload: { isDragging: false } });
             }
 
@@ -765,7 +773,7 @@ export function useMouseTabletop({
                     finalizarArrasto();
                     if (uiState.camadaSendoArrastada && isMaster) {
                         const camadaId = uiState.camadaSendoArrastada.camada.id;
-                        const camadaData = fov.camadasNevoa.find(c => c.id === camadaId);
+                        const camadaData = fov.camadasNevoa.find((c: CamadaNevoa) => c.id === camadaId);
                         if (camadaData) {
                             fov.atualizarPosicaoCamada(camadaId, camadaData.x, camadaData.y);
                         }
@@ -774,10 +782,10 @@ export function useMouseTabletop({
                 isDraggingRef.current = false;
             }
 
-                        if (resizeInProgressRef.current || uiState.tokenRedimensionando || uiState.camadaRedimensionando) {
+            if (resizeInProgressRef.current || uiState.tokenRedimensionando || uiState.camadaRedimensionando) {
                 if (uiState.tokenRedimensionando) {
                     const tokenId = uiState.tokenRedimensionando.token.id;
-                    const tokenData = tokensState.find((t) => t.id === tokenId);
+                    const tokenData = tokensState.find((t: Token) => t.id === tokenId);
                     if (tokenData && salvarToken) {
                         salvarToken(tokenId, {
                             escala: tokenData.escala,
@@ -786,20 +794,19 @@ export function useMouseTabletop({
                         });
                     }
                 }
-                                if (uiState.camadaRedimensionando && isMaster) {
+                if (uiState.camadaRedimensionando && isMaster) {
                     const camadaId = uiState.camadaRedimensionando.camada.id;
-                    const camadaData = fov.camadasNevoa.find(c => c.id === camadaId);
+                    const camadaData = fov.camadasNevoa.find((c: CamadaNevoa) => c.id === camadaId);
                     if (camadaData) {
-                                console.log('[MouseTabletop] Finalizando redimensionamento de névoa, atualizando escala:', camadaData.escala);
-                                fov.atualizarEscalaCamada(camadaId, camadaData.escala);
+                        console.log('[MouseTabletop] Finalizando redimensionamento de névoa, atualizando escala:', camadaData.escala);
+                        fov.atualizarEscalaCamada(camadaId, camadaData.escala);
                     }
                 }
-                
-                // Finalizar captura de histórico para redimensionamento de token
+
                 if (uiState.tokenRedimensionando && isMaster && finalizarCapturaArrasto) {
                     finalizarCapturaArrasto();
                 }
-                
+
                 resizeInProgressRef.current = false;
                 if (resizeStartStateRef.current) {
                     resizeStartStateRef.current = null;

@@ -1,9 +1,41 @@
-// components/Tabletop/useMovimentoToken.jsx
 import { useCallback } from "react";
 import { WORLD_WIDTH, WORLD_HEIGHT } from "./ConstantesMesa";
 
+type ItemArrastavel = {
+    id: string;
+    x: number;
+    y: number;
+    larguraOriginal?: number;
+    alturaOriginal?: number;
+    escala?: number;
+    tipo?: string;
+    [key: string]: any;
+};
+
+type ItemSendoArrastado = {
+    token?: ItemArrastavel;
+    camada?: ItemArrastavel;
+    indice: number;
+    isGroupDrag?: boolean;
+    [key: string]: any;
+};
+
+type OffsetArrasto = {
+    x: number;
+    y: number;
+};
+
+type Posicao = {
+    x: number;
+    y: number;
+};
+
 export function useMovimentoToken() {
-    const limitarPosicaoAoMundo = useCallback((x, y, item) => {
+    const limitarPosicaoAoMundo = useCallback((
+        x: number,
+        y: number,
+        item: ItemArrastavel | null
+    ): Posicao => {
         if (!item) {
             return { x, y };
         }
@@ -27,27 +59,23 @@ export function useMovimentoToken() {
     }, []);
 
     const processarArrastoToken = useCallback((
-        mouseX,
-        mouseY,
-        itemSendoArrastado,
-        offsetArrasto,
-        itemsAtuais,
-        zoom,
-        position,
-        isGroupDrag = false,
-        indicesGrupo = []
-    ) => {
-        // Verifica se o item sendo arrastado existe
+        mouseX: number,
+        mouseY: number,
+        itemSendoArrastado: ItemSendoArrastado | null,
+        offsetArrasto: OffsetArrasto,
+        itemsAtuais: ItemArrastavel[],
+        zoom: number,
+        position: Posicao,
+        isGroupDrag: boolean = false,
+        indicesGrupo: number[] = []
+    ): ItemArrastavel[] => {
         if (!itemSendoArrastado) {
             return itemsAtuais;
         }
-        
-        // Extrai o item (pode ser token ou camada)
-        // A estrutura pode ser { token: {...}, ... } ou { camada: {...}, ... }
+
         const item = itemSendoArrastado.token || itemSendoArrastado.camada;
         const indice = itemSendoArrastado.indice;
-        const tipo = item?.tipo || 'token';
-        
+
         if (!item) {
             return itemsAtuais;
         }
@@ -57,7 +85,6 @@ export function useMovimentoToken() {
             return itemsAtuais;
         }
 
-        // Converte posição do mouse para coordenadas do mundo
         const mundo = {
             mundoX: (mouseX - position.x) / zoom,
             mundoY: (mouseY - position.y) / zoom
@@ -67,11 +94,9 @@ export function useMovimentoToken() {
             return itemsAtuais;
         }
 
-        // Converte offset de pixels para unidades do mundo
         const offsetMundoX = offsetArrasto.x / zoom;
         const offsetMundoY = offsetArrasto.y / zoom;
 
-        // Calcula nova posição
         const posX = mundo.mundoX - offsetMundoX;
         const posY = mundo.mundoY - offsetMundoY;
 
@@ -79,7 +104,6 @@ export function useMovimentoToken() {
             return itemsAtuais;
         }
 
-        // Cria cópia do array
         const novosItems = [...itemsAtuais];
         const itemReferencia = novosItems[indice];
 
@@ -87,20 +111,19 @@ export function useMovimentoToken() {
             return itemsAtuais;
         }
 
-        // Movimento em grupo
         if (isGroupDrag && indicesGrupo.length > 0) {
             const deltaX = posX - itemReferencia.x;
             const deltaY = posY - itemReferencia.y;
 
             if (Math.abs(deltaX) > 0.1 || Math.abs(deltaY) > 0.1) {
-                indicesGrupo.forEach((idx, i) => {
+                indicesGrupo.forEach((idx) => {
                     if (novosItems[idx]) {
                         const itemAtual = novosItems[idx];
                         const novaX = itemAtual.x + deltaX;
                         const novaY = itemAtual.y + deltaY;
-                        
+
                         const posicaoLimitada = limitarPosicaoAoMundo(novaX, novaY, itemAtual);
-                        
+
                         novosItems[idx] = {
                             ...itemAtual,
                             x: posicaoLimitada.x,
@@ -110,16 +133,15 @@ export function useMovimentoToken() {
                 });
             }
         } else {
-            // Movimento individual
             const posicaoLimitada = limitarPosicaoAoMundo(posX, posY, itemReferencia);
-            
+
             novosItems[indice] = {
                 ...itemReferencia,
                 x: posicaoLimitada.x,
                 y: posicaoLimitada.y
             };
         }
-        
+
         return novosItems;
     }, [limitarPosicaoAoMundo]);
 

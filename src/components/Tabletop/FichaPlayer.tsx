@@ -1,10 +1,9 @@
-// src/components/Tabletop/FichaPlayer.jsx
-import { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Box, CircularProgress, Typography, Alert, Button } from '@mui/material';
 import { Casino } from '@mui/icons-material';
 import YearZeroSheet from '../sheets/YearZeroSheet';
 import FeiticeirosSheet from '../sheets/FeiticeirosSheet';
-import { 
+import {
   ClassicSystem,
   useCharacterSheet,
   createHandlers,
@@ -16,19 +15,21 @@ import { api } from '../../utils';
 import socket from '../../utils/socket';
 import useModal from '../../hooks/useModal';
 
-export default function FichaPlayer({ sheetId }) {
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [rawCharacter, setRawCharacter] = useState(null);
+interface FichaPlayerProps {
+  sheetId: string;
+}
 
-  // Refs para controle
-  const scrollPositionRef = useRef(0);
-  const hasRestoredScrollRef = useRef(false);
+export default function FichaPlayer({ sheetId }: FichaPlayerProps) {
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [rawCharacter, setRawCharacter] = useState<any>(null);
 
-  // Função para recarregar dados do personagem
-  const refreshData = useCallback(async () => {
+  const scrollPositionRef = useRef<number>(0);
+  const hasRestoredScrollRef = useRef<boolean>(false);
+
+  const refreshData = useCallback(async (): Promise<void> => {
     if (!sheetId) return;
-    
+
     try {
       const response = await fetch(`/api/character/${sheetId}`);
       const data = await response.json();
@@ -41,7 +42,6 @@ export default function FichaPlayer({ sheetId }) {
     }
   }, [sheetId]);
 
-  // Carregar personagem
   useEffect(() => {
     if (!sheetId) return;
 
@@ -50,14 +50,14 @@ export default function FichaPlayer({ sheetId }) {
         setLoading(true);
         const response = await fetch(`/api/character/${sheetId}`);
         const data = await response.json();
-        
+
         if (!response.ok) {
           throw new Error(data.error || 'Erro ao carregar ficha');
         }
-        
+
         const serializedData = safeSerializeCharacter(data);
         setRawCharacter(serializedData);
-      } catch (err) {
+      } catch (err: any) {
         setError(err.message);
       } finally {
         setLoading(false);
@@ -67,7 +67,6 @@ export default function FichaPlayer({ sheetId }) {
     fetchCharacter();
   }, [sheetId]);
 
-  // Hook useCharacterSheet
   const {
     character,
     setCharacter,
@@ -87,9 +86,8 @@ export default function FichaPlayer({ sheetId }) {
     handleApiError,
     clearError,
     isInitialized
-  } = useCharacterSheet(rawCharacter, refreshData);
+  } = useCharacterSheet(rawCharacter, refreshData) as any;
 
-  // Criar handlers
   const handlers = createHandlers({
     character,
     setCharacter,
@@ -109,15 +107,13 @@ export default function FichaPlayer({ sheetId }) {
     errors
   });
 
-  // Criar modais
   const modals = createModals(useModal, handlers);
 
-  // Adicionar yearZeroDiceModal aos handlers
   const enhancedHandlers = {
     ...handlers,
-    handleYearZeroAttributeRoll: (attributeName, attributeValue, stressCount, stressSquares) => {
+    handleYearZeroAttributeRoll: (attributeName: string, attributeValue: number, stressCount: number, stressSquares: any) => {
       if (!character?.id) return;
-      
+
       modals.yearZeroDiceModal.appear({
         characterId: character.id,
         baseDice: attributeValue,
@@ -129,10 +125,10 @@ export default function FichaPlayer({ sheetId }) {
         stressSquares: stressSquares
       });
     },
-    handleYearZeroSkillRoll: (skillName, skillValue, stressCount, stressSquares) => {
+    handleYearZeroSkillRoll: (skillName: string, skillValue: number, stressCount: number, stressSquares: any) => {
       if (!character?.id) return;
-      
-      const skillToAttributeMap = {
+
+      const skillToAttributeMap: { [key: string]: string } = {
         "COMBATE CORPO A CORPO": "Força",
         "MAQUINÁRIO PESADO": "Força",
         "RESISTÊNCIA": "Força",
@@ -146,18 +142,18 @@ export default function FichaPlayer({ sheetId }) {
         "COMANDO": "Empatia",
         "AJUDA MÉDICA": "Empatia"
       };
-      
+
       const relatedAttribute = skillToAttributeMap[skillName] || 'Força';
-      
-      const attribute = character.yearzero_attributes?.find(attr => 
+
+      const attribute = character.yearzero_attributes?.find((attr: any) =>
         attr.attribute?.name === relatedAttribute
       );
       const attributeValue = attribute ? parseInt(attribute.value) || 0 : 0;
-      
+
       modals.yearZeroDiceModal.appear({
         characterId: character.id,
         baseDice: attributeValue,
-        skillDice: parseInt(skillValue) || 0,
+        skillDice: parseInt(String(skillValue)) || 0,
         gearDice: 0,
         attributeName: relatedAttribute,
         skillName: skillName,
@@ -167,13 +163,12 @@ export default function FichaPlayer({ sheetId }) {
     }
   };
 
-  // Socket para atualizações em tempo real
   useEffect(() => {
     if (!socket || !character?.id) return;
 
-    const handleCharacterUpdated = (data) => {
+    const handleCharacterUpdated = (data: any) => {
       if (data.id === character.id) {
-        setCharacter(prev => ({ ...prev, ...data }));
+        setCharacter((prev: any) => ({ ...prev, ...data }));
       }
     };
 
@@ -209,29 +204,34 @@ export default function FichaPlayer({ sheetId }) {
     );
   }
 
-  // Renderização da ficha conforme o sistema
+  const characterAny = character as any;
+  const errorsAny = errors as any;
+  const yearZeroAttributeValuesAny = yearZeroAttributeValues as any;
+  const yearZeroSkillValuesAny = yearZeroSkillValues as any;
+  const ClassicSystemAny = ClassicSystem as any;
+
   const renderFicha = () => {
     if (rpgSystem === 'year_zero') {
       return (
-        <YearZeroSheet 
+        <YearZeroSheet
           character={character}
-          attributes={character.yearzero_attributes?.map(attr => ({
+          attributes={characterAny.yearzero_attributes?.map((attr: any) => ({
             name: attr.attribute?.name,
-            year_zero_value: yearZeroAttributeValues[attr.attribute_id] || attr.value || 0
+            year_zero_value: yearZeroAttributeValuesAny[attr.attribute_id] || attr.value || 0
           })) || []}
-          skills={character.yearzero_skills?.map(skill => ({
+          skills={characterAny.yearzero_skills?.map((skill: any) => ({
             name: skill.skill?.name,
-            year_zero_value: yearZeroSkillValues[skill.skill_id] || skill.value || 0
+            year_zero_value: yearZeroSkillValuesAny[skill.skill_id] || skill.value || 0
           })) || []}
           onUpdate={enhancedHandlers.handleYearZeroUpdate}
-          onAttributeRoll={(attributeName, attributeValue, stressCount, stressSquares) => 
+          onAttributeRoll={(attributeName: string, attributeValue: number, stressCount: number, stressSquares: any) =>
             enhancedHandlers.handleYearZeroAttributeRoll(attributeName, attributeValue, stressCount, stressSquares)
           }
-          onSkillRoll={(skillName, skillValue, stressCount, stressSquares) => 
+          onSkillRoll={(skillName: string, skillValue: number, stressCount: number, stressSquares: any) =>
             enhancedHandlers.handleYearZeroSkillRoll(skillName, skillValue, stressCount, stressSquares)
           }
-          onQuickHeal={(amount) => enhancedHandlers.handleQuickHealthChange(amount, 'heal')}
-          onQuickDamage={(amount) => enhancedHandlers.handleQuickHealthChange(amount, 'damage')}
+          onQuickHeal={(amount: number) => enhancedHandlers.handleQuickHealthChange(amount, 'heal')}
+          onQuickDamage={(amount: number) => enhancedHandlers.handleQuickHealthChange(amount, 'damage')}
           loadingStates={loadingStates}
           errors={errors}
           isMobile={false}
@@ -241,11 +241,11 @@ export default function FichaPlayer({ sheetId }) {
 
     if (rpgSystem === 'feiticeiros') {
       return (
-        <FeiticeirosSheet 
+        <FeiticeirosSheet
           character={character}
           onUpdate={enhancedHandlers.handleFeiticeirosUpdate}
-          onQuickHeal={(amount) => enhancedHandlers.handleQuickHealthChange(amount, 'heal')}
-          onQuickDamage={(amount) => enhancedHandlers.handleQuickHealthChange(amount, 'damage')}
+          onQuickHeal={(amount: number) => enhancedHandlers.handleQuickHealthChange(amount, 'heal')}
+          onQuickDamage={(amount: number) => enhancedHandlers.handleQuickHealthChange(amount, 'damage')}
           loadingStates={loadingStates}
           errors={errors}
           isMobile={false}
@@ -254,7 +254,7 @@ export default function FichaPlayer({ sheetId }) {
     }
 
     return (
-      <ClassicSystem
+      <ClassicSystemAny
         character={character}
         attributeDiceModal={modals.attributeDiceModal}
         diceRollModal={modals.diceRollModal}
@@ -262,14 +262,14 @@ export default function FichaPlayer({ sheetId }) {
         loadingStates={loadingStates}
         errors={errors}
         isMobile={false}
-        getAttributeValue={(charAttr) => enhancedHandlers.getAttributeValue(charAttr)}
-        getSkillValue={(charSkill) => enhancedHandlers.getSkillValue(charSkill)}
-        handleAttributeChange={(attributeId, newValue) => enhancedHandlers.handleAttributeChange(attributeId, newValue)}
-        handleSkillChange={(skillId, newValue) => enhancedHandlers.handleSkillChange(skillId, newValue)}
-        saveAttributeValue={(attributeId) => enhancedHandlers.saveAttributeValue(attributeId)}
-        saveSkillValue={(skillId) => enhancedHandlers.saveSkillValue(skillId)}
+        getAttributeValue={(charAttr: any) => enhancedHandlers.getAttributeValue(charAttr)}
+        getSkillValue={(charSkill: any) => enhancedHandlers.getSkillValue(charSkill)}
+        handleAttributeChange={(attributeId: string, newValue: number) => enhancedHandlers.handleAttributeChange(attributeId, newValue)}
+        handleSkillChange={(skillId: string, newValue: number) => enhancedHandlers.handleSkillChange(skillId, newValue)}
+        saveAttributeValue={(attributeId: string) => enhancedHandlers.saveAttributeValue(attributeId)}
+        saveSkillValue={(skillId: string) => enhancedHandlers.saveSkillValue(skillId)}
         validateNumericInput={validateNumericInput}
-        handleQuickHealthChange={(amount, type) => enhancedHandlers.handleQuickHealthChange(amount, type)}
+        handleQuickHealthChange={(amount: number, type: string) => enhancedHandlers.handleQuickHealthChange(amount, type)}
         attributeValues={attributeValues}
         skillValues={skillValues}
       />
@@ -278,32 +278,29 @@ export default function FichaPlayer({ sheetId }) {
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      {/* Alertas de erro */}
-      {Object.keys(errors).map(errorKey => (
-        <Alert 
-          key={errorKey} 
-          severity="error" 
+      {Object.keys(errorsAny).map(errorKey => (
+        <Alert
+          key={errorKey}
+          severity="error"
           sx={{ mb: 2, mx: 2 }}
           onClose={() => clearError(errorKey)}
         >
-          {errors[errorKey]}
+          {errorsAny[errorKey]}
         </Alert>
       ))}
 
-      {/* Ficha */}
       <Box sx={{ flex: 1, overflow: 'auto', px: 2 }}>
         {renderFicha()}
       </Box>
 
-      {/* Botão de rolagem de dados */}
       <Box sx={{ textAlign: 'center', py: 2, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
         <Button
           variant="contained"
           size="medium"
           onClick={() => {
             modals.diceRollModal.appear({
-              characterId: character.id,
-              characterName: character.name
+              characterId: characterAny.id,
+              characterName: characterAny.name
             });
           }}
           startIcon={<Casino />}
@@ -312,7 +309,6 @@ export default function FichaPlayer({ sheetId }) {
         </Button>
       </Box>
 
-      {/* Modais */}
       {modals.attributeDiceModal.isOpen && modals.attributeDiceModal.content}
       {modals.diceRollModal.isOpen && modals.diceRollModal.content}
       {modals.statusBarModal.isOpen && modals.statusBarModal.content}

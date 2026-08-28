@@ -1,26 +1,54 @@
-// src/components/Tabletop/useRenderizacaoToken.jsx
 import { useCallback } from "react";
 import { anguloRotacaoCanvas } from "./useRotacaoToken";
 
+// Tipos locais temporários (substituir quando os módulos reais forem convertidos)
+type Token = any;
+type TokenComInfo = {
+    indice: number;
+    id: string;
+    posicaoTela: { x: number; y: number };
+    tamanhoTela: { larguraTela: number; alturaTela: number };
+    imageBase64?: string | null;
+    imageUrl?: string;
+    nome: string;
+    oculto: boolean;
+    bloqueado: boolean;
+    zIndex?: number;
+    rotacao?: number;
+    invertido?: boolean;
+    tipo: string;
+    [key: string]: any;
+};
+type ItemTela = TokenComInfo & { tipo: string };
+
+interface RenderizacaoProps {
+    uiState: any; // estadoUI completo, usaremos campos específicos
+    imageCache: React.MutableRefObject<Map<string, HTMLImageElement>>;
+    getCanvasContext: () => CanvasRenderingContext2D | null;
+    scheduleRender: () => void;
+    desenharFallbackToken: (context: CanvasRenderingContext2D, x: number, y: number, zoom: number, nome: string) => void;
+    desenharBordaDeArrasto: (context: CanvasRenderingContext2D, x: number, y: number, largura: number, altura: number, nome: string, cor?: string) => void;
+    desenharSelecao: (...args: any[]) => void;
+    getDisplayPosition?: (tokenId: string) => { x: number; y: number } | null;
+}
+
 export function useRenderizacaoToken(
-    uiState,
-    imageCache,
-    getCanvasContext,
-    scheduleRender,
-    desenharFallbackToken,
-    desenharBordaDeArrasto,
-    desenharSelecao,
-    getDisplayPosition  // (tokenId) => {x, y} | null — interpolação OBR-style
+    uiState: any,
+    imageCache: React.MutableRefObject<Map<string, HTMLImageElement>>,
+    getCanvasContext: () => CanvasRenderingContext2D | null,
+    scheduleRender: () => void,
+    desenharFallbackToken: (context: CanvasRenderingContext2D, x: number, y: number, zoom: number, nome: string) => void,
+    desenharBordaDeArrasto: (context: CanvasRenderingContext2D, x: number, y: number, largura: number, altura: number, nome: string, cor?: string) => void,
+    desenharSelecao: (...args: any[]) => void,
+    getDisplayPosition?: (tokenId: string) => { x: number; y: number } | null
 ) {
-    /**
-     * Desenha um token individual.
-     * Se getDisplayPosition retornar posição interpolada para este token,
-     * usa-a em vez de token.posicaoTela (interpolação suave OBR-style).
-     */
-    const drawSingleToken = useCallback((token, context, displayOverride) => {
+    const drawSingleToken = useCallback((
+        token: TokenComInfo,
+        context: CanvasRenderingContext2D,
+        displayOverride: { x: number; y: number } | null
+    ): boolean => {
         const imagemUrl = token.imageBase64 || token.imageUrl;
 
-        // Posição de tela: usa override interpolado se disponível
         const screenX = displayOverride
             ? displayOverride.x * uiState.zoom + uiState.position.x
             : token.posicaoTela.x;
@@ -29,27 +57,14 @@ export function useRenderizacaoToken(
             : token.posicaoTela.y;
 
         if (!imagemUrl) {
-            desenharFallbackToken(
-                context,
-                screenX,
-                screenY,
-                uiState.zoom,
-                token.nome
-            );
+            desenharFallbackToken(context, screenX, screenY, uiState.zoom, token.nome);
             return false;
         }
 
         let img = imageCache.current.get(token.id);
 
-        // Se a imagem já falhou antes, não tenta recarregar — usa fallback
-        if (img && img._failed) {
-            desenharFallbackToken(
-                context,
-                screenX,
-                screenY,
-                uiState.zoom,
-                token.nome
-            );
+        if (img && (img as any)._failed) {
+            desenharFallbackToken(context, screenX, screenY, uiState.zoom, token.nome);
             return false;
         }
 
@@ -59,31 +74,17 @@ export function useRenderizacaoToken(
                 scheduleRender();
             };
             img.onerror = () => {
-                // Marca como falha para não entrar em loop de re-render
-                img._failed = true;
-                // NÃO agenda re-render — o fallback já está sendo exibido
+                (img as any)._failed = true;
             };
             img.src = imagemUrl;
             imageCache.current.set(token.id, img);
 
-            desenharFallbackToken(
-                context,
-                screenX,
-                screenY,
-                uiState.zoom,
-                token.nome
-            );
+            desenharFallbackToken(context, screenX, screenY, uiState.zoom, token.nome);
             return false;
         }
 
         if (!img.complete || img.naturalWidth === 0) {
-            desenharFallbackToken(
-                context,
-                screenX,
-                screenY,
-                uiState.zoom,
-                token.nome
-            );
+            desenharFallbackToken(context, screenX, screenY, uiState.zoom, token.nome);
             return false;
         }
 
@@ -113,20 +114,19 @@ export function useRenderizacaoToken(
                 context.drawImage(img, screenX, screenY, largura, altura);
             }
         } catch (error) {
-            desenharFallbackToken(
-                context,
-                screenX,
-                screenY,
-                uiState.zoom,
-                token.nome
-            );
+            desenharFallbackToken(context, screenX, screenY, uiState.zoom, token.nome);
         }
 
         context.globalAlpha = 1.0;
         return true;
-    }, [uiState.zoom, uiState.position, scheduleRender, desenharFallbackToken]);
+    }, [uiState.zoom, uiState.position, scheduleRender, desenharFallbackToken, imageCache]);
 
-    const drawTokenWithCache = useCallback((token, indice, context, displayOverride) => {
+    const drawTokenWithCache = useCallback((
+        token: TokenComInfo,
+        indice: number,
+        context: CanvasRenderingContext2D | null,
+        displayOverride: { x: number; y: number } | null
+    ): void => {
         if (!context) {
             context = getCanvasContext();
             if (!context) return;
@@ -137,7 +137,6 @@ export function useRenderizacaoToken(
         if (uiState.tokenSendoArrastado?.indice === indice) {
             const nomeUsuario = uiState.ui.usuarioInteragindo;
             if (nomeUsuario) {
-                // Para o token sendo arrastado localmente, usa posicaoTela original
                 desenharBordaDeArrasto(
                     context,
                     token.posicaoTela.x,
@@ -150,12 +149,14 @@ export function useRenderizacaoToken(
         }
     }, [uiState, getCanvasContext, drawSingleToken, desenharBordaDeArrasto]);
 
-    // Função para desenhar apenas os tokens (com seus efeitos de seleção/arrasto), sem névoa
-    const renderizarTokens = useCallback((contexto, todosItens, tokensInfo, isMaster) => {
+    const renderizarTokens = useCallback((
+        contexto: CanvasRenderingContext2D | null,
+        todosItens: ItemTela[],
+        tokensInfo: TokenComInfo[],
+        isMaster: boolean
+    ): void => {
         if (!contexto) return;
 
-        // Cópia ordenada por zIndex apenas para renderização — não afeta o array original
-        // (índices em todosItens original são usados por desenharArrastoProprio/desenharSelecoes)
         const ordenado = [...todosItens].sort((a, b) => {
             if (a.tipo !== 'token' && b.tipo !== 'token') return 0;
             if (a.tipo !== 'token') return 1;
@@ -167,7 +168,6 @@ export function useRenderizacaoToken(
             const item = ordenado[i];
             if (item.tipo === 'token') {
                 if (!isMaster && item.oculto) continue;
-                // Interpolação OBR-style: verifica se há posição display interpolada
                 const displayOverride = getDisplayPosition ? getDisplayPosition(item.id) : null;
                 drawTokenWithCache(item, item.indice, contexto, displayOverride);
             }
@@ -175,7 +175,7 @@ export function useRenderizacaoToken(
     }, [drawTokenWithCache, getDisplayPosition]);
 
     return {
-        drawTokenWithCache,     
-        renderizarTokens      
+        drawTokenWithCache,
+        renderizarTokens
     };
 }

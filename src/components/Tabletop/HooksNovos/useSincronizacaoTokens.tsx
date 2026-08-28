@@ -1,7 +1,22 @@
-// src/components/Tabletop/HooksNovos/useSincronizacaoTokens.jsx
-
-import { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { getCorSheet } from '../../TabletopDesign';
+
+// Tipos temporários (substituir quando os tipos reais estiverem disponíveis)
+type Token = any;
+type TokenUpdateData = { id: string; [key: string]: any };
+type UIUpdateAction = { type: string; payload?: any };
+
+interface SincronizacaoTokensProps {
+  socket: any; // substituir por tipo do socket quando definido
+  tabletopId: string;
+  isMaster: boolean;
+  sheetId: string | null;
+  playerName: string | null;
+  tokensLocalRef: React.MutableRefObject<Token[]>;
+  onTokenUpdate?: (data: any, transform: (prev: Token[]) => Token[]) => void;
+  onUIUpdate?: (action: UIUpdateAction) => void;
+  onAnimateTarget?: (tokenId: string, x: number, y: number, snap?: boolean) => void;
+}
 
 export function useSincronizacaoTokens({
   socket,
@@ -13,18 +28,17 @@ export function useSincronizacaoTokens({
   onTokenUpdate,
   onUIUpdate,
   onAnimateTarget,
-}) {
-  const [arrastosRemotos, setArrastosRemotos] = useState({});
-  const arrastosRemotosRef = useRef({});
+}: SincronizacaoTokensProps) {
+  const [arrastosRemotos, setArrastosRemotos] = useState<{ [tokenId: string]: any }>({});
+  const arrastosRemotosRef = useRef<{ [tokenId: string]: any }>({});
   const userId = socket?.id;
 
-  // Mantem ref sincronizada para uso nos handlers de socket (evita stale closure)
   useEffect(() => {
     arrastosRemotosRef.current = arrastosRemotos;
   }, [arrastosRemotos]);
 
   const emitirEvento = useCallback(
-    (evento, dados) => {
+    (evento: string, dados: any) => {
       if (!socket || !socket.connected) return;
       socket.emit(`tabletop:${evento}`, dados);
     },
@@ -32,7 +46,7 @@ export function useSincronizacaoTokens({
   );
 
   const emitirSelecao = useCallback(
-    (tokenId) => {
+    (tokenId: string) => {
       const nomeUsuario = isMaster ? 'Mestre' : playerName || `Player ${sheetId}`;
       const cor = getCorSheet(sheetId);
       emitirEvento('tokenSelected', {
@@ -48,14 +62,14 @@ export function useSincronizacaoTokens({
   );
 
   const emitirDeselecao = useCallback(
-    (tokenId) => {
+    (tokenId: string) => {
       emitirEvento('tokenDeselected', { tabletopId, tokenId, userId });
     },
     [socket, tabletopId, emitirEvento, userId]
   );
 
   const emitirDragStart = useCallback(
-    (tokenId) => {
+    (tokenId: string) => {
       const nomeUsuario = isMaster ? 'Mestre' : playerName || `Player ${sheetId}`;
       emitirEvento('tokenDragStart', {
         tabletopId,
@@ -69,25 +83,22 @@ export function useSincronizacaoTokens({
   );
 
   const emitirDragEnd = useCallback(
-    (tokenId) => {
+    (tokenId: string) => {
       emitirEvento('tokenDragEnd', { tabletopId, tokenId, userId });
     },
     [socket, tabletopId, emitirEvento, userId]
   );
 
   const emitirTokenMoved = useCallback(
-    (tokenId, dados) => {
+    (tokenId: string, dados: any) => {
       emitirEvento('tokenMoved', { tabletopId, id: tokenId, userId, ...dados });
     },
     [socket, tabletopId, emitirEvento, userId]
   );
 
   const emitirTokenCreated = useCallback(
-    (token) => {
+    (token: Token) => {
       if (!socket || !socket.connected) return;
-      // Remove imageBase64 do payload — imagens grandes excedem o limite
-      // de 1MB do Socket.IO e sao descartadas silenciosamente.
-      // O P2P (WebRTC) cuida da transferencia da imagem.
       const { imageBase64, ...tokenSemBase64 } = token;
       emitirEvento('tokenCreated', { tabletopId, ...tokenSemBase64, userId });
     },
@@ -95,35 +106,35 @@ export function useSincronizacaoTokens({
   );
 
   const emitirTokenDeleted = useCallback(
-    (tokenId) => {
+    (tokenId: string) => {
       emitirEvento('tokenDeleted', { tabletopId, id: tokenId, userId });
     },
     [socket, tabletopId, emitirEvento, userId]
   );
 
   const emitirTokenVisibilityChanged = useCallback(
-    (tokenId, oculto) => {
+    (tokenId: string, oculto: boolean) => {
       emitirEvento('tokenVisibilityChanged', { tabletopId, id: tokenId, oculto, userId });
     },
     [socket, tabletopId, emitirEvento, userId]
   );
 
   const emitirTokenLockChanged = useCallback(
-    (tokenId, bloqueado) => {
+    (tokenId: string, bloqueado: boolean) => {
       emitirEvento('tokenLockChanged', { tabletopId, id: tokenId, bloqueado, userId });
     },
     [socket, tabletopId, emitirEvento, userId]
   );
 
   const emitirTokenInverted = useCallback(
-    (tokenId, invertido) => {
+    (tokenId: string, invertido: boolean) => {
       emitirEvento('tokenInverted', { tabletopId, id: tokenId, invertido, userId });
     },
     [socket, tabletopId, emitirEvento, userId]
   );
 
   const emitirTokenZIndexChanged = useCallback(
-    (tokenId, zIndex) => {
+    (tokenId: string, zIndex: number) => {
       emitirEvento('tokenUpdated', { tabletopId, id: tokenId, zIndex, userId });
     },
     [socket, tabletopId, emitirEvento, userId]
@@ -138,14 +149,12 @@ export function useSincronizacaoTokens({
 
     if (!socket.connected) {
       socket.on('connect', joinRoom);
-      // Reconectou após desconexão (ex: aba voltou do background)
       socket.on('reconnect', joinRoom);
       return;
     }
 
     joinRoom();
 
-    // Re-emitir join sempre que o socket reconectar
     socket.on('reconnect', joinRoom);
 
     return () => {
@@ -157,17 +166,15 @@ export function useSincronizacaoTokens({
   useEffect(() => {
     if (!socket) return;
 
-    const handleTokenUpdated = (data) => {
+    const handleTokenUpdated = (data: TokenUpdateData) => {
       if (data.userId === userId) return;
 
       const sendoArrastadoRemotamente = !!arrastosRemotosRef.current[data.id];
 
       if (onAnimateTarget && data.x !== undefined && data.y !== undefined) {
         if (sendoArrastadoRemotamente) {
-          // Snap: cancela interpolacao, token renderiza via tokensLocal
           onAnimateTarget(data.id, data.x, data.y, true);
         } else {
-          // Interpolacao normal para settle suave
           onAnimateTarget(data.id, data.x, data.y);
         }
       }
@@ -178,7 +185,7 @@ export function useSincronizacaoTokens({
           if (index === -1) return prev;
           const novos = [...prev];
           novos[index] = { ...novos[index], ...data };
-          return novos; // Sem sort — índices estáveis, ordem visual vem do renderizarTokens
+          return novos;
         });
       }
 
@@ -204,11 +211,8 @@ export function useSincronizacaoTokens({
       }
     };
 
-    const handleTokenCreated = (data) => {
-      
-      if (data.userId === userId) {
-        return;
-      }
+    const handleTokenCreated = (data: TokenUpdateData) => {
+      if (data.userId === userId) return;
 
       if (tokensLocalRef?.current && tokensLocalRef.current.some((t) => t.id === data.id)) {
         return;
@@ -217,12 +221,12 @@ export function useSincronizacaoTokens({
       if (onTokenUpdate) {
         onTokenUpdate(data, (prev) => {
           const novos = [...prev, data];
-          return novos; // Sem sort — índices estáveis
+          return novos;
         });
       }
     };
 
-    const handleTokenDeleted = (data) => {
+    const handleTokenDeleted = (data: { id: string; userId?: string }) => {
       if (data.userId === userId) return;
 
       if (onTokenUpdate) {
@@ -230,7 +234,7 @@ export function useSincronizacaoTokens({
       }
     };
 
-    const handleTokenDragStart = (data) => {
+    const handleTokenDragStart = (data: { tokenId: string; nome: string; sheetId?: string; userId?: string }) => {
       if (data.userId === userId) return;
 
       setArrastosRemotos((prev) => ({
@@ -243,7 +247,7 @@ export function useSincronizacaoTokens({
       }));
     };
 
-    const handleTokenDragEnd = (data) => {
+    const handleTokenDragEnd = (data: { tokenId: string; userId?: string }) => {
       if (data.userId === userId) return;
 
       setArrastosRemotos((prev) => {
@@ -253,10 +257,9 @@ export function useSincronizacaoTokens({
       });
     };
 
-    const handleTokensMoved = (data) => {
+    const handleTokensMoved = (data: { userId?: string; tokens?: { id: string; x: number; y: number }[] }) => {
       if (data.userId === userId) return;
 
-      // Interpolação OBR-style para batch de tokens (arrasto em grupo)
       if (onAnimateTarget && data.tokens) {
         data.tokens.forEach(({ id, x, y }) => {
           if (x !== undefined && y !== undefined) {
@@ -265,11 +268,10 @@ export function useSincronizacaoTokens({
         });
       }
 
-      // Batch: atualiza vários tokens de uma vez (arrasto em grupo)
       if (onTokenUpdate && data.tokens) {
         onTokenUpdate(data, (prev) => {
           const novos = [...prev];
-          data.tokens.forEach(({ id, x, y }) => {
+          data.tokens?.forEach(({ id, x, y }) => {
             const index = novos.findIndex((t) => t.id === id);
             if (index !== -1) {
               novos[index] = { ...novos[index], x, y };
