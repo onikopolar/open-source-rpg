@@ -35,6 +35,11 @@ class GerenciadorDesfazerRefazer<T> {
     canRedo(): boolean {
         return this.future.length > 0;
     }
+
+    resetHistory(newState: T): void {
+        this.history = [newState];
+        this.future = [];
+    }
 }
 
 export function useDesfazerRefazer<T>(initialState: T) {
@@ -71,6 +76,11 @@ export function useDesfazerRefazer<T>(initialState: T) {
         return nextState;
     }, []);
 
+    const resetHistory = useCallback((newState: T) => {
+        managerRef.current!.resetHistory(newState);
+        setState(newState);
+    }, []);
+
     return {
         state,
         push,
@@ -79,5 +89,6 @@ export function useDesfazerRefazer<T>(initialState: T) {
         canUndo: managerRef.current!.canUndo(),
         canRedo: managerRef.current!.canRedo(),
         setStateDirect,
+        resetHistory,
     };
 }

@@ -1,4 +1,5 @@
 import React from "react";
+import { excluirTokensEmLote } from './UtilitariosToken';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import LockIcon from '@mui/icons-material/Lock';
@@ -81,20 +82,16 @@ export const MenuContextoToken = React.forwardRef<HTMLDivElement, MenuContextoTo
   const hoverOff = (e: React.MouseEvent<HTMLButtonElement>) => e.currentTarget.style.backgroundColor = 'transparent';
 
   const handleDeletarGrupo = () => {
-    if (!isMaster || idsDoGrupo.length === 0) { onFechar?.(); return; }
-    Promise.all(idsDoGrupo.map(id => deletarToken(id)))
-      .then(() => {
-        if (setTokensLocal) {
-          setTokensLocal(prev => prev.filter(t => !idsDoGrupo.includes(t.id)));
-        }
-        idsDoGrupo.forEach(id => {
-          if (socket?.connected && emitirTokenDeleted) emitirTokenDeleted(id);
-        });
-        despacharUI({ type: 'SELECT_TOKEN', payload: null });
-        despacharUI({ type: 'SET_FEEDBACK', payload: { message: `${idsDoGrupo.length} tokens deletados`, type: 'success' } });
-      })
-      .catch(() => despacharUI({ type: 'SET_FEEDBACK', payload: { message: 'Erro ao deletar tokens', type: 'error' } }));
-    onFechar?.();
+    excluirTokensEmLote(
+      idsDoGrupo,
+      isMaster,
+      deletarToken,
+      setTokensLocal,
+      socket,
+      emitirTokenDeleted,
+      despacharUI,
+      onFechar
+    );
   };
 
   const handleOcultarGrupo = (ocultar: boolean) => {

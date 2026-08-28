@@ -329,3 +329,66 @@ export const getMaxZIndex = (tokens: any[]): number => {
   return Math.max(...tokens.map((t: any) => t.zIndex || 0), 0);
 };
 export const podeEmitir = (ultimoRef: React.MutableRefObject<number>, throttleMs: number): boolean => { const agora = Date.now(); if (agora - ultimoRef.current >= throttleMs) { ultimoRef.current = agora; return true; } return false; };
+
+export const encontrarBolinhaSobMouse = (
+  mouseX: number,
+  mouseY: number,
+  itensSelecionados: any[],
+  zoom: number,
+  isMaster: boolean
+): { item: any; canto: string; indice: number; tipo: string } | null => {
+  for (const item of itensSelecionados) {
+    if (!item || item.bloqueado) continue;
+    if (!isMaster && item.oculto) continue;
+    const canto = detectarResizeHandle(
+      mouseX,
+      mouseY,
+      item.posicaoTela.x,
+      item.posicaoTela.y,
+      item.tamanhoTela.larguraTela,
+      item.tamanhoTela.alturaTela,
+      zoom,
+      item.rotacao || 0
+    );
+    if (canto) {
+      return {
+        item,
+        canto,
+        indice: item.indice,
+        tipo: item.tipo,
+      };
+    }
+  }
+  return null;
+};
+
+export const excluirTokensEmLote = (
+  ids: string[],
+  isMaster: boolean,
+  deletarToken: (id: string) => Promise<any>,
+  setTokensLocal: React.Dispatch<React.SetStateAction<any[]>> | undefined,
+  socket: any,
+  emitirTokenDeleted: ((id: string) => void) | undefined,
+  despacharUI: React.Dispatch<any>,
+  onFechar?: () => void
+): void => {
+  console.log("[DEBUG] excluirTokensEmLote entrada, ids:", ids);
+  if (!isMaster || ids.length === 0) {
+    onFechar?.();
+    return;
+  }
+  console.log('[DEBUG] ids valido, excluindo');
+
+  Promise.all(ids.map(id => deletarToken(id)))
+    .then(() => {
+      setTokensLocal?.(prev => prev.filter(t => !ids.includes(t.id)));
+      ids.forEach(id => {
+        if (socket?.connected && emitirTokenDeleted) emitirTokenDeleted(id);
+      });
+      despacharUI({ type: 'SELECT_TOKEN', payload: null });
+      despacharUI({ type: 'SET_FEEDBACK', payload: { message: `${ids.length} tokens deletados`, type: 'success' } });
+    })
+    .catch(() => despacharUI({ type: 'SET_FEEDBACK', payload: { message: 'Erro ao deletar tokens', type: 'error' } }));
+
+  onFechar?.();
+};

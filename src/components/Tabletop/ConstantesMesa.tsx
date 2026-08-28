@@ -34,7 +34,7 @@ export const clamp = (valor: number, minimo: number, maximo: number): number => 
 export const isMobileDevice = (): boolean => {
     if (typeof window === 'undefined') return false;
     const mobileRegex = /Mobi|Android|iPhone|iPad|iPod|BlackBerry|Windows Phone/i;
-    return mobileRegex.test(navigator.userAgent) || window.innerWidth < 768;
+    return mobileRegex.test(navigator.userAgent) || (window.innerWidth < 768 && navigator.maxTouchPoints > 0);
 };
 
 /** Gera chave de localStorage para salvar o estado da view */

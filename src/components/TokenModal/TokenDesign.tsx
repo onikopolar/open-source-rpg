@@ -152,7 +152,9 @@ function TokenDesign({
     const el = modalRef?.current;
     if (!el) return;
     DragDropSystem.isolateElement(el);
-    return () => DragDropSystem.releaseElement(el);
+    return () => {
+      DragDropSystem.releaseElement(el);
+    };
   }, [isOpen, modalRef]);
 
   // Isola o sub-pasta panel quando aberto
@@ -170,14 +172,20 @@ function TokenDesign({
       if (!modalRef?.current) return;
       DragDropSystem.registerZone('BibliotecaRaiz', modalRef.current, {
         onJsonDrop: (dados: any) => {
-          if (dados.tipo !== 'token') return;
+      console.log('[DEBUG] onJsonDrop raiz recebeu:', dados);
+          if (!dados.id) return;
           setBibliotecaTokens((prev: any[]) => {
-            const tokenJaExiste = prev.some((item: any) =>
-              (item.id === dados.id && item.tipo === 'token') ||
-              (item.tipo === 'pasta' && item.itens?.some((i: any) => i.id === dados.id))
-            );
-            if (tokenJaExiste) return prev;
-            return [...prev, { ...dados, pastaPai: null }];
+            // Remove o item de qualquer lugar (raiz ou pastas) e depois adiciona à raiz
+            const semItem = prev
+              .filter((item: any) => !(item.id === dados.id && item.tipo !== 'pasta'))
+              .map((item: any) =>
+                item.tipo === 'pasta'
+                  ? { ...item, itens: (item.itens || []).filter((i: any) => i.id !== dados.id) }
+                  : item
+              );
+            const jaExisteNaRaiz = semItem.some((item: any) => item.id === dados.id && item.tipo !== 'pasta');
+            if (jaExisteNaRaiz) return semItem;
+            return [...semItem, { ...dados, pastaPai: null }];
           });
           if (pastaAtual?.itens?.some((i: any) => i.id === dados.id)) {
             setPastaAtual((prev: any) => ({ ...prev, itens: prev.itens.filter((i: any) => i.id !== dados.id) }));
@@ -231,6 +239,7 @@ function TokenDesign({
   };
 
   const handleCriarSubPasta = (tokenArrastado: any, tokenDestino: any, pastaPaiId: string | null) => {
+      console.log('[DEBUG] handleCriarSubPasta:', tokenArrastado, tokenDestino, pastaPaiId);
     const novaSubPasta = {
       id: `pasta-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       tipo: "pasta",
@@ -252,6 +261,7 @@ function TokenDesign({
   };
 
   const fazerDropTokenSobreToken = (e: React.DragEvent, tokenDestino: any, pastaPaiId: string | null) => {
+      console.log('[DEBUG] fazerDropTokenSobreToken:', tokenDestino, pastaPaiId);
     e.preventDefault();
     setDragOverItem(null);
     if (criandoSubPasta) return;
@@ -271,6 +281,7 @@ function TokenDesign({
   };
 
   const fazerDropSobrePasta = (e: React.DragEvent, pastaDestino: any, pastaPaiId: string | null) => {
+      console.log('[DEBUG] fazerDropSobrePasta:', pastaDestino, pastaPaiId);
     e.preventDefault();
     try {
       const dados = JSON.parse(e.dataTransfer.getData('application/json'));

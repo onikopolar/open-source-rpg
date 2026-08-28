@@ -2,12 +2,12 @@ import { useEffect } from "react";
 
 type Callback = () => void;
 
-export function useAtalhosTeclado(handleUndo: Callback, handleRedo: Callback): void {
+export function useAtalhosTeclado(handleUndo: Callback, handleRedo: Callback, handleDelete?: Callback): void {
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
             const target = event.target as HTMLElement | null;
-            if (target && (target.tagName === 'INPUT' ||
-                target.tagName === 'TEXTAREA' ||
+            if (target && (target.tagName === "INPUT" ||
+                target.tagName === "TEXTAREA" ||
                 target.isContentEditable)) {
                 return;
             }
@@ -29,9 +29,16 @@ export function useAtalhosTeclado(handleUndo: Callback, handleRedo: Callback): v
                 handleRedo();
                 return;
             }
+
+            if (handleDelete && (keyCode === 46 || keyCode === 8)) {
+                event.preventDefault();
+                event.stopPropagation();
+                handleDelete();
+                return;
+            }
         };
 
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [handleUndo, handleRedo]);
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [handleUndo, handleRedo, handleDelete]);
 }

@@ -77,7 +77,6 @@ export function useNuvemFOV({
       return;
     }
     socket.emit(`tabletop:${evento}`, { tabletopId, ...dados });
-    if (logMensagem) console.log(logMensagem);
   }, [socket, tabletopId]);
 
   const criarCamadaServidor = useCallback(async (camada: CamadaNevoa): Promise<CamadaNevoa | null> => {
@@ -98,7 +97,6 @@ export function useNuvemFOV({
       });
       const data = await response.json();
       if (response.ok) {
-        console.log('[NuvemFOV] Camada criada no servidor:', data.id);
         return data as CamadaNevoa;
       }
       console.error('[NuvemFOV] Erro ao criar camada:', data.error);
@@ -123,7 +121,6 @@ export function useNuvemFOV({
       });
       const data = await response.json();
       if (response.ok) {
-        console.log('[NuvemFOV] Camada atualizada no servidor:', camada.id);
         return data as CamadaNevoa;
       }
       console.error('[NuvemFOV] Erro ao atualizar camada:', data.error);
@@ -141,7 +138,6 @@ export function useNuvemFOV({
         method: 'DELETE'
       });
       if (response.ok) {
-        console.log('[NuvemFOV] Camada deletada do servidor:', id);
         return true;
       }
       const data = await response.json();
@@ -180,7 +176,6 @@ export function useNuvemFOV({
     if (!socket) return;
 
     const handleNevoaCreated = (data: CamadaNevoa) => {
-      console.log('[NuvemFOV] nevoaCreated recebido:', data);
       if (isMaster) return;
       setCamadasNevoa(prev => {
         if (prev.some(c => c.id === data.id)) return prev;
@@ -189,7 +184,6 @@ export function useNuvemFOV({
     };
 
     const handleNevoaUpdated = (data: CamadaNevoa) => {
-      console.log('[NuvemFOV] nevoaUpdated recebido:', data, 'escala:', data.escala, 'x:', data.x, 'y:', data.y);
       if (isMaster) return;
       setCamadasNevoa(prev =>
         prev.map(c => c.id === data.id ? { ...c, ...data } : c)
@@ -197,13 +191,11 @@ export function useNuvemFOV({
     };
 
     const handleNevoaDeleted = (data: { id: string }) => {
-      console.log('[NuvemFOV] nevoaDeleted recebido:', data);
       if (isMaster) return;
       setCamadasNevoa(prev => prev.filter(c => c.id !== data.id));
     };
 
     const handleNevoaMoved = (data: { id: string; x: number; y: number }) => {
-      console.log('[NuvemFOV] nevoaMoved recebido:', data);
       if (isMaster) return;
       setCamadasNevoa(prev =>
         prev.map(c => c.id === data.id ? { ...c, x: data.x, y: data.y } : c)
@@ -247,7 +239,6 @@ export function useNuvemFOV({
   const adicionarCamada = useCallback(async (camada: CamadaNevoa) => {
     if (!isMaster) return;
 
-    console.log('[NuvemFOV] adicionarCamada chamado:', camada);
     const camadaPersistida = await criarCamadaServidor(camada);
     if (!camadaPersistida) return;
 
@@ -262,7 +253,6 @@ export function useNuvemFOV({
   const atualizarCamada = useCallback(async (id: string, alteracoes: Partial<CamadaNevoa>) => {
     if (!isMaster) return;
 
-    console.log('[NuvemFOV] atualizarCamada chamado:', id, alteracoes);
     setCamadasNevoa(prev => {
       const nova = prev.map(c =>
         c.id === id ? { ...c, ...alteracoes } : c
@@ -280,7 +270,6 @@ export function useNuvemFOV({
   const removerCamada = useCallback(async (id: string) => {
     if (!isMaster) return;
 
-    console.log('[NuvemFOV] removerCamada chamado:', id);
     setCamadasNevoa(prev => prev.filter(c => c.id !== id));
 
     deletarCamadaServidor(id);
@@ -345,7 +334,6 @@ export function useNuvemFOV({
       };
       adicionarCamada(novaCamada);
     } else {
-      console.log('[NuvemFOV] desenho ignorado (área muito pequena)');
     }
 
     setDesenhando(false);

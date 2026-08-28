@@ -4,7 +4,7 @@ import RotateRightIcon from '@mui/icons-material/RotateRight';
 
 export function anguloRotacaoCanvas(rotacaoGraus: number, contexto: string = 'selecao'): number {
   if (!rotacaoGraus || rotacaoGraus === 0) return 0;
-  const fator = contexto === 'token' ? -1 : 1;
+  const fator = 1;
   return (fator * rotacaoGraus * Math.PI) / 180;
 }
 
@@ -19,6 +19,7 @@ type TokenInfo = {
 
 interface UseRotacaoTokenProps {
   tokenSelecionado: number | null;
+  tokensSelecionados: number[];
   zoom: number;
   tokensInfo: TokenInfo[];
   onGirar: (id: string, angulo: number) => void;
@@ -28,6 +29,7 @@ interface UseRotacaoTokenProps {
 
 export function useRotacaoToken({
   tokenSelecionado,
+  tokensSelecionados,
   zoom,
   tokensInfo,
   onGirar,
@@ -48,6 +50,10 @@ export function useRotacaoToken({
   const btnRef = useRef<HTMLDivElement | null>(null);
 
   const pos = useMemo(() => {
+    if (tokensSelecionados.length > 1) {
+      posRef.current = null;
+      return null;
+    }
     if (tokenSelecionado === null || tokenSelecionado === undefined) {
       posRef.current = null;
       return null;
@@ -88,7 +94,7 @@ export function useRotacaoToken({
     };
     posRef.current = novaPos;
     return novaPos;
-  }, [tokenSelecionado, zoom, tokensInfo, containerRef]);
+  }, [tokenSelecionado, tokensSelecionados, zoom, tokensInfo, containerRef]);
 
   const botaoAtivo = pos !== null && !arrastando;
 

@@ -6,6 +6,7 @@ import {
   isTokenBlocked,
   calcularBoundingBoxTela,
   calcularBoundingBoxMundo,
+  encontrarBolinhaSobMouse,
 } from './UtilitariosToken';
 import { screenToWorld } from './ConstantesMesa';
 
@@ -92,7 +93,7 @@ export function useMouseTabletop({
   emitirDragEnd,
   isMaster,
   iniciarCapturaArrasto,
-  finalizarCapturaArrasto
+  finalizarCapturaArrasto,
 }: MouseTabletopProps) {
 
   const ultimoEmitRef = useRef<number>(0);
@@ -255,11 +256,41 @@ export function useMouseTabletop({
     }
 
     if (event.button === 0 && !fov.modoDesenho) {
+
+      // Detecção unificada de bolinhas de redimensionamento (apenas itens selecionados)
+      const itensSelecionados = [];
+      if (uiState.tokenSelecionado !== null) {
+        const tokenInfo = tokensComInfo[uiState.tokenSelecionado];
+        if (tokenInfo) itensSelecionados.push(tokenInfo);
+      }
+      if (uiState.camadaSelecionada !== null) {
+        const camadaInfo = camadasComInfo[uiState.camadaSelecionada];
+        if (camadaInfo) itensSelecionados.push(camadaInfo);
+      }
+      const bolinha = encontrarBolinhaSobMouse(mouseX, mouseY, itensSelecionados, uiState.zoom, isMaster);
+      if (bolinha) {
+        const itemOriginal = bolinha.tipo === 'nevoa' ? fov.camadasNevoa[bolinha.indice] : tokensState[bolinha.indice];
+        if (itemOriginal) {
+          iniciarRedimensionamento(
+            { ...itemOriginal, indice: bolinha.indice, tipo: bolinha.tipo, nome: bolinha.tipo === 'nevoa' ? 'Névoa' : itemOriginal.nome },
+            bolinha.indice,
+            bolinha.canto,
+            {
+              x: mouseX - bolinha.item.posicaoTela.x,
+              y: mouseY - bolinha.item.posicaoTela.y,
+            }
+          );
+          event.preventDefault();
+          return;
+        }
+      }
+
+      const tokenSobre = verificarSeMouseSobreToken(mouseX, mouseY, 'esquerdo');
+
       teveMovimentoRef.current = false;
       dragStartEmitidoRef.current = false;
       movimentoIniciadoRef.current = false;
 
-      const tokenSobre = verificarSeMouseSobreToken(mouseX, mouseY, 'esquerdo');
       if (tokenSobre) {
         const fazParteDeGrupo = uiState.tokensSelecionados.length > 1 &&
           uiState.tokensSelecionados.includes(tokenSobre.indice);
@@ -449,6 +480,32 @@ export function useMouseTabletop({
         }
       }
 
+      if (uiState.camadaSelecionada !== null) {
+        const camadaInfo = camadasComInfo[uiState.camadaSelecionada];
+        if (camadaInfo && !camadaInfo.bloqueado) {
+          const canto = detectarResizeHandle(
+            mouseX, mouseY,
+            camadaInfo.posicaoTela.x, camadaInfo.posicaoTela.y,
+            camadaInfo.tamanhoTela.larguraTela, camadaInfo.tamanhoTela.alturaTela,
+            uiState.zoom,
+            0
+          );
+          if (canto) {
+            const camadaOriginal = fov.camadasNevoa[uiState.camadaSelecionada];
+            iniciarRedimensionamento(
+              { ...camadaOriginal, indice: uiState.camadaSelecionada, tipo: "nevoa", nome: "Névoa" },
+              uiState.camadaSelecionada,
+              canto,
+              {
+                x: mouseX - camadaInfo.posicaoTela.x,
+                y: mouseY - camadaInfo.posicaoTela.y
+              }
+            );
+            event.preventDefault();
+            return;
+          }
+        }
+      }
       uiDispatch({
         type: 'SET_MOUSE_DOWN_INFO',
         payload: { mouseX, mouseY, timestamp: Date.now(), isLeftClick: true, isBlankArea: true }
@@ -630,7 +687,6 @@ export function useMouseTabletop({
         }
 
         if (isNevoa && fov.setCamadasNevoa) {
-          console.log('[MouseTabletop] Atualizando camadas de névoa durante redimensionamento, total:', novosTokens.length, 'escala da camada:', novosTokens[itemInfo.indice]?.escala);
           fov.setCamadasNevoa(novosTokens);
         } else if (!isNevoa && setStateDirect) {
           setStateDirect(novosTokens);
@@ -640,7 +696,6 @@ export function useMouseTabletop({
           const camadaRedimensionada = novosTokens[itemInfo.indice];
           if (camadaRedimensionada && socket?.connected && isMaster) {
             if (podeEmitir(ultimoEmitCamadaRef, THROTTLE_MS)) {
-              console.log('[MouseTabletop] Emitindo nevoaUpdated durante redimensionamento:', camadaRedimensionada.id, 'escala:', camadaRedimensionada.escala);
               socket.emit('tabletop:nevoaUpdated', {
                 tabletopId,
                 id: camadaRedimensionada.id,
@@ -764,7 +819,6 @@ export function useMouseTabletop({
           const camadaId = uiState.camadaRedimensionando.camada.id;
           const camadaData = fov.camadasNevoa.find((c: CamadaNevoa) => c.id === camadaId);
           if (camadaData) {
-            console.log('[MouseTabletop] Finalizando redimensionamento de névoa, atualizando escala:', camadaData.escala);
             fov.atualizarEscalaCamada(camadaId, camadaData.escala);
           }
         }

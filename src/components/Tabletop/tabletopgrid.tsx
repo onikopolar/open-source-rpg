@@ -55,7 +55,7 @@ import { useMobileTabletop } from './Mobile/MobileTabletop';
 import { useTabletopTokens } from '../../hooks/useTabletopTokens';
 import { useRotacaoToken } from './useRotacaoToken';
 import socket from '../../utils/socket';
-import { getMaxZIndex, calcularBoundingBoxGrupo } from './UtilitariosToken';
+import { getMaxZIndex, calcularBoundingBoxGrupo, calcularBoundingBoxTela, excluirTokensEmLote } from './UtilitariosToken';
 
 // Tipos locais temporários (substituir pelos tipos reais quando os hooks forem convertidos)
 type Token = any;
@@ -392,6 +392,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
 
     const { RotateButton } = useRotacaoToken({
         tokenSelecionado: estadoUI.tokenSelecionado,
+        tokensSelecionados: estadoUI.tokensSelecionados,
         zoom: estadoUI.zoom,
         tokensInfo,
         arrastando: !!estadoUI.tokenSendoArrastado,
@@ -615,7 +616,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
                 contexto,
                 estadoUI.tokenSendoArrastado,
                 0,
-                (estadoUI.tokenSendoArrastado && todosItens[estadoUI.tokenSendoArrastado.indice] ? todosItens[estadoUI.tokenSendoArrastado.indice].nome : ''),
+                (isMaster ? 'Mestre' : playerName || 'Jogador'),
                 getCorSheet(sheetId)
             );
             desenharItemArrastado(
@@ -651,7 +652,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         if (itens.length === 0) return;
 
         if (itens.length > 1) {
-            desenharSelecao(contexto, calcularBoundingBoxGrupo(itens), zoom, itens.length, true);
+            desenharSelecao(contexto, calcularBoundingBoxTela(itens), zoom, itens.length, true);
         } else {
             const item = itens[0];
             desenharSelecao(
@@ -675,6 +676,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     const desenharSelecoes = useCallback(
         (contexto: CanvasRenderingContext2D) => {
             const { zoom, tokensSelecionados, tokenSelecionado, camadasSelecionadas, camadaSelecionada, areaSelecao } = estadoUI;
+            if (estadoUI.tokenSendoArrastado || estadoUI.camadaSendoArrastada) return;
 
             // Seleção de tokens
             if (tokensSelecionados.length > 0) {
@@ -1002,7 +1004,23 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         [createHistoryHandler, handleRedoTokens]
     );
 
-    useAtalhosTeclado(handleUndo, handleRedo);
+    const handleDeleteSelecionados = useCallback(() => {
+        const ids = estadoUI.tokensSelecionados
+            .map((idx: number) => tokensLocal[idx]?.id)
+            .filter((id: string | undefined) => !!id) as string[];
+        excluirTokensEmLote(
+            ids,
+            isMaster,
+            deletarToken,
+            setTokensLocal,
+            socket,
+            emitirTokenDeletedComHistorico,
+            despacharUI,
+            undefined
+        );
+    }, [estadoUI.tokensSelecionados, tokensLocal, isMaster, deletarToken, setTokensLocal, socket, emitirTokenDeletedComHistorico, despacharUI]);
+
+    useAtalhosTeclado(handleUndo, handleRedo, handleDeleteSelecionados);
 
     useEffect(() => {
         pegarContextoCanvas();

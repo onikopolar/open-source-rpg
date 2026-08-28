@@ -73,8 +73,29 @@ async function renomearTokenUtil(
   }
 }
 
+
+function sanitizarPastas(pastas: any[]): any[] {
+  return pastas.map((p) => {
+    const copia = JSON.parse(JSON.stringify(p));
+    const limpar = (obj: any) => {
+      if (Array.isArray(obj)) {
+        obj.forEach(limpar);
+      } else if (obj && typeof obj === 'object') {
+        for (const chave of Object.keys(obj)) {
+          if (chave.toLowerCase().includes('base64')) {
+            delete obj[chave];
+          } else {
+            limpar(obj[chave]);
+          }
+        }
+      }
+    };
+    limpar(copia);
+    return copia;
+  });
+}
+
 function TokenModal({ open = false, onClose }: TokenModalProps) {
-  console.log('[TokenModal]  COMPONENTE MONTADO, open=', open);
   const [openState, setOpenState] = useState(open);
   const [isDragging, setIsDragging] = useState(false);
   const modalRef = useRef<HTMLDivElement | null>(null);
@@ -273,7 +294,7 @@ function TokenModal({ open = false, onClose }: TokenModalProps) {
       fetch('/api/Tabletop/folders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(pastasDeduped)
+        body: JSON.stringify(sanitizarPastas(pastasDeduped)),
       }).catch(() => {});
     }
   }, [bibliotecaTokens]);
@@ -461,6 +482,7 @@ function TokenModal({ open = false, onClose }: TokenModalProps) {
   };
 
   const adicionarItemNaPastaAtual = (idPasta: string, item: any) => {
+      console.log('[DEBUG] adicionarItemNaPastaAtual:', idPasta, 'item:', item);
     adicionarItemNaPasta(idPasta, item);
     setPastaAtual((prev: any) => {
       if (prev?.id !== idPasta) return prev;
@@ -471,15 +493,22 @@ function TokenModal({ open = false, onClose }: TokenModalProps) {
   };
 
   const removerItemDaPastaAtual = (idPasta: string, idItem: string) => {
+      console.log('[DEBUG] removerItemDaPastaAtual:', idPasta, 'idItem:', idItem);
     removerItemDaPasta(idPasta, idItem);
     setPastaAtual((prev: any) => prev?.id === idPasta ? { ...prev, itens: prev.itens.filter((i: any) => i.id !== idItem) } : prev);
   };
 
   const excluirPasta = (idPasta: string) => {
+      console.log('[DEBUG] excluirPasta chamada:', idPasta);
     setBibliotecaTokens((prev: any[]) => {
       const pasta = prev.find((item: any) => item.id === idPasta && item.tipo === "pasta");
-      if (pasta) return [...prev.filter((item: any) => item.id !== idPasta), ...(pasta.itens || [])];
-      return prev;
+      if (!pasta) return prev;
+      // Ao excluir a pasta, move seus itens para a raiz limpando pastaPai
+      const itensMovidos = (pasta.itens || []).map((item: any) => ({
+        ...item,
+        pastaPai: null
+      }));
+      return [...prev.filter((item: any) => item.id !== idPasta), ...itensMovidos];
     });
   };
 

@@ -42,20 +42,22 @@ export function useHistoricoTokens({
     redo: redoTokens,
     canUndo: canUndoTokens,
     canRedo: canRedoTokens,
-    setStateDirect: setTokensHistoricoDirect
+    setStateDirect: setTokensHistoricoDirect,
+    resetHistory: resetTokensHistorico
   } = useDesfazerRefazer<Token[]>([]);
 
   const ignorarProximoPushRef = useRef<boolean>(false);
   const ultimoEstadoRef = useRef<Token[]>([]);
   const emOperacaoRef = useRef<boolean>(false);
   const estadoInicialArrastoRef = useRef<Token[] | null>(null);
+  const emCapturaArrastoRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (tokensState.length > 0 && tokensHistorico.length === 0) {
       const tokensOrdenados = [...tokensState].sort(
         (a, b) => (a.zIndex || 0) - (b.zIndex || 0)
       );
-      setTokensHistoricoDirect(tokensOrdenados);
+      resetTokensHistorico(tokensOrdenados);
       ultimoEstadoRef.current = tokensOrdenados;
     }
   }, [tokensState, tokensHistorico, setTokensHistoricoDirect]);
@@ -105,9 +107,11 @@ export function useHistoricoTokens({
       emitirTokenVisibilityChanged, emitirTokenLockChanged, emitirTokenInverted, emitirTokenZIndexChanged]);
 
   const handleUndo = useCallback(() => {
+      console.log("[DEBUG] handleUndo chamado");
     if (!isMaster || !canUndoTokens) return null;
 
     const estadoAnterior = undoTokens();
+      console.log('[DEBUG] handleUndo, estadoAnterior length:', estadoAnterior?.length, 'tokensState length:', tokensState.length);
     if (estadoAnterior) {
       const estadoAtual = tokensState;
       ignorarProximoPushRef.current = true;
@@ -141,16 +145,21 @@ export function useHistoricoTokens({
   }, [isMaster, canRedoTokens, redoTokens, aplicarEstadoLocal, tokensState, sincronizarMudancasComSocket]);
 
   const iniciarCapturaArrasto = useCallback(() => {
+      console.log("[DEBUG] iniciarCapturaArrasto tokensState.length:", tokensState.length, "ultimoEstadoRef:", ultimoEstadoRef.current.length);
     if (!isMaster) return;
+    emCapturaArrastoRef.current = true;
     estadoInicialArrastoRef.current = [...tokensState];
 
     if (JSON.stringify(tokensState) !== JSON.stringify(ultimoEstadoRef.current)) {
+      console.log('[DEBUG] pushTokensHistory, tokensState length:', tokensState.length);
       pushTokensHistory(tokensState);
       ultimoEstadoRef.current = tokensState;
     }
   }, [isMaster, tokensState, pushTokensHistory]);
 
   const finalizarCapturaArrasto = useCallback(() => {
+      console.log("[DEBUG] finalizarCapturaArrasto tokensState.length:", tokensState.length, "estadoInicialArrastoRef:", estadoInicialArrastoRef.current?.length);
+    emCapturaArrastoRef.current = false;
     if (!isMaster || !estadoInicialArrastoRef.current) return;
 
     if (JSON.stringify(tokensState) !== JSON.stringify(estadoInicialArrastoRef.current)) {
@@ -162,7 +171,8 @@ export function useHistoricoTokens({
   }, [isMaster, tokensState, pushTokensHistory]);
 
   const capturarAcaoDiscreta = useCallback((descricao = 'Ação') => {
-    if (!isMaster) return;
+      console.log("[DEBUG] capturarAcaoDiscreta:", descricao);
+    if (!isMaster || emCapturaArrastoRef.current) return;
 
     if (JSON.stringify(tokensState) !== JSON.stringify(ultimoEstadoRef.current)) {
       pushTokensHistory(tokensState);
