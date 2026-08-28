@@ -1,149 +1,116 @@
 import { useCallback } from "react";
-import { WORLD_WIDTH, WORLD_HEIGHT } from "./ConstantesMesa";
+import { WORLD_WIDTH, WORLD_HEIGHT, screenToWorld, clamp } from "./ConstantesMesa";
 
 type ItemArrastavel = {
-    id: string;
-    x: number;
-    y: number;
-    larguraOriginal?: number;
-    alturaOriginal?: number;
-    escala?: number;
-    tipo?: string;
-    [key: string]: any;
+  id: string;
+  x: number;
+  y: number;
+  larguraOriginal?: number;
+  alturaOriginal?: number;
+  escala?: number;
+  tipo?: string;
+  [key: string]: any;
 };
 
 type ItemSendoArrastado = {
-    token?: ItemArrastavel;
-    camada?: ItemArrastavel;
-    indice: number;
-    isGroupDrag?: boolean;
-    [key: string]: any;
+  token?: ItemArrastavel;
+  camada?: ItemArrastavel;
+  indice: number;
+  isGroupDrag?: boolean;
+  [key: string]: any;
 };
 
 type OffsetArrasto = {
-    x: number;
-    y: number;
+  x: number;
+  y: number;
 };
 
 type Posicao = {
-    x: number;
-    y: number;
+  x: number;
+  y: number;
 };
 
 export function useMovimentoToken() {
-    const limitarPosicaoAoMundo = useCallback((
-        x: number,
-        y: number,
-        item: ItemArrastavel | null
-    ): Posicao => {
-        if (!item) {
-            return { x, y };
-        }
+  const limitarPosicaoAoMundo = useCallback((
+    x: number,
+    y: number,
+    item: ItemArrastavel | null
+  ): Posicao => {
+    if (!item) return { x, y };
 
-        const larguraOriginal = item.larguraOriginal || 50;
-        const alturaOriginal = item.alturaOriginal || 50;
-        const escala = item.escala || 1;
+    const larguraOriginal = item.larguraOriginal || 50;
+    const alturaOriginal = item.alturaOriginal || 50;
+    const escala = item.escala || 1;
+    const larguraItem = larguraOriginal * escala;
+    const alturaItem = alturaOriginal * escala;
 
-        const larguraItem = larguraOriginal * escala;
-        const alturaItem = alturaOriginal * escala;
+    const xLimitado = clamp(x, 0, WORLD_WIDTH - larguraItem);
+    const yLimitado = clamp(y, 0, WORLD_HEIGHT - alturaItem);
 
-        const xMin = 0;
-        const xMax = WORLD_WIDTH - larguraItem;
-        const yMin = 0;
-        const yMax = WORLD_HEIGHT - alturaItem;
+    return { x: xLimitado, y: yLimitado };
+  }, []);
 
-        const xLimitado = Math.min(Math.max(x, xMin), xMax);
-        const yLimitado = Math.min(Math.max(y, yMin), yMax);
+  const processarArrastoToken = useCallback((
+    mouseX: number,
+    mouseY: number,
+    itemSendoArrastado: ItemSendoArrastado | null,
+    offsetArrasto: OffsetArrasto,
+    itemsAtuais: ItemArrastavel[],
+    zoom: number,
+    position: Posicao,
+    isGroupDrag: boolean = false,
+    indicesGrupo: number[] = []
+  ): ItemArrastavel[] => {
+    if (!itemSendoArrastado) return itemsAtuais;
 
-        return { x: xLimitado, y: yLimitado };
-    }, []);
+    const item = itemSendoArrastado.token || itemSendoArrastado.camada;
+    const indice = itemSendoArrastado.indice;
 
-    const processarArrastoToken = useCallback((
-        mouseX: number,
-        mouseY: number,
-        itemSendoArrastado: ItemSendoArrastado | null,
-        offsetArrasto: OffsetArrasto,
-        itemsAtuais: ItemArrastavel[],
-        zoom: number,
-        position: Posicao,
-        isGroupDrag: boolean = false,
-        indicesGrupo: number[] = []
-    ): ItemArrastavel[] => {
-        if (!itemSendoArrastado) {
-            return itemsAtuais;
-        }
+    if (!item) return itemsAtuais;
 
-        const item = itemSendoArrastado.token || itemSendoArrastado.camada;
-        const indice = itemSendoArrastado.indice;
+    if (typeof offsetArrasto.x !== 'number' || typeof offsetArrasto.y !== 'number' ||
+        isNaN(offsetArrasto.x) || isNaN(offsetArrasto.y)) {
+      return itemsAtuais;
+    }
 
-        if (!item) {
-            return itemsAtuais;
-        }
+    const mundo = screenToWorld(mouseX, mouseY, zoom, position);
+    if (isNaN(mundo.x) || isNaN(mundo.y)) return itemsAtuais;
 
-        if (typeof offsetArrasto.x !== 'number' || typeof offsetArrasto.y !== 'number' ||
-            isNaN(offsetArrasto.x) || isNaN(offsetArrasto.y)) {
-            return itemsAtuais;
-        }
+    const offsetMundoX = offsetArrasto.x / zoom;
+    const offsetMundoY = offsetArrasto.y / zoom;
 
-        const mundo = {
-            mundoX: (mouseX - position.x) / zoom,
-            mundoY: (mouseY - position.y) / zoom
-        };
+    const posX = mundo.x - offsetMundoX;
+    const posY = mundo.y - offsetMundoY;
 
-        if (isNaN(mundo.mundoX) || isNaN(mundo.mundoY)) {
-            return itemsAtuais;
-        }
+    if (isNaN(posX) || isNaN(posY)) return itemsAtuais;
 
-        const offsetMundoX = offsetArrasto.x / zoom;
-        const offsetMundoY = offsetArrasto.y / zoom;
+    const novosItems = [...itemsAtuais];
+    const itemReferencia = novosItems[indice];
 
-        const posX = mundo.mundoX - offsetMundoX;
-        const posY = mundo.mundoY - offsetMundoY;
+    if (!itemReferencia) return itemsAtuais;
 
-        if (isNaN(posX) || isNaN(posY)) {
-            return itemsAtuais;
-        }
+    if (isGroupDrag && indicesGrupo.length > 0) {
+      const deltaX = posX - itemReferencia.x;
+      const deltaY = posY - itemReferencia.y;
 
-        const novosItems = [...itemsAtuais];
-        const itemReferencia = novosItems[indice];
+      if (Math.abs(deltaX) > 0.1 || Math.abs(deltaY) > 0.1) {
+        indicesGrupo.forEach((idx) => {
+          if (novosItems[idx]) {
+            const itemAtual = novosItems[idx];
+            const novaX = itemAtual.x + deltaX;
+            const novaY = itemAtual.y + deltaY;
+            const posicaoLimitada = limitarPosicaoAoMundo(novaX, novaY, itemAtual);
+            novosItems[idx] = { ...itemAtual, x: posicaoLimitada.x, y: posicaoLimitada.y };
+          }
+        });
+      }
+    } else {
+      const posicaoLimitada = limitarPosicaoAoMundo(posX, posY, itemReferencia);
+      novosItems[indice] = { ...itemReferencia, x: posicaoLimitada.x, y: posicaoLimitada.y };
+    }
 
-        if (!itemReferencia) {
-            return itemsAtuais;
-        }
+    return novosItems;
+  }, [limitarPosicaoAoMundo]);
 
-        if (isGroupDrag && indicesGrupo.length > 0) {
-            const deltaX = posX - itemReferencia.x;
-            const deltaY = posY - itemReferencia.y;
-
-            if (Math.abs(deltaX) > 0.1 || Math.abs(deltaY) > 0.1) {
-                indicesGrupo.forEach((idx) => {
-                    if (novosItems[idx]) {
-                        const itemAtual = novosItems[idx];
-                        const novaX = itemAtual.x + deltaX;
-                        const novaY = itemAtual.y + deltaY;
-
-                        const posicaoLimitada = limitarPosicaoAoMundo(novaX, novaY, itemAtual);
-
-                        novosItems[idx] = {
-                            ...itemAtual,
-                            x: posicaoLimitada.x,
-                            y: posicaoLimitada.y
-                        };
-                    }
-                });
-            }
-        } else {
-            const posicaoLimitada = limitarPosicaoAoMundo(posX, posY, itemReferencia);
-
-            novosItems[indice] = {
-                ...itemReferencia,
-                x: posicaoLimitada.x,
-                y: posicaoLimitada.y
-            };
-        }
-
-        return novosItems;
-    }, [limitarPosicaoAoMundo]);
-
-    return { processarArrastoToken };
+  return { processarArrastoToken };
 }

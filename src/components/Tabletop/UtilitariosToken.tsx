@@ -1,12 +1,87 @@
 import { clamp } from "./ConstantesMesa";
+import { anguloRotacaoCanvas } from "./useRotacaoToken";
 
 // Tipo genérico para Token (substituir quando definirmos interface real)
 type Token = any;
+type TokenComInfo = any; // token com informações de tela (posicaoTela, tamanhoTela)
 
 interface TamanhoInicial {
   largura: number;
   altura: number;
   escala: number;
+}
+
+export const CONFIG_BOLINHAS = {
+  TAMANHO_BOLINHA_TELA: 32,
+  DISTANCIA_EXTERNA_TELA: 4,
+  PADDING_DETECCAO_TELA: 12
+};
+
+export function calcularPosicoesBolinhas(
+  tokenTelaX: number,
+  tokenTelaY: number,
+  larguraTela: number,
+  alturaTela: number,
+  zoom: number,
+  rotacao: number = 0
+): {
+  posicoes: { nome: string; x: number; y: number }[];
+  raioBolinha: number;
+  raioDetecao: number;
+  distanciaExternaTela: number;
+  tamanhoBolinhaTela: number;
+} {
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+  const escalaZoom = Math.min(2.0, Math.max(0.5, Math.sqrt(zoom)));
+  const TAMANHO_BOLINHA_TELA = (isMobile ? 24 : 18) * escalaZoom;
+  const DISTANCIA_EXTERNA_TELA = isMobile
+    ? Math.max(12, TAMANHO_BOLINHA_TELA * 0.6)
+    : CONFIG_BOLINHAS.DISTANCIA_EXTERNA_TELA;
+
+  const raioBolinha = TAMANHO_BOLINHA_TELA / 2;
+  const distanciaExternaTela = DISTANCIA_EXTERNA_TELA;
+  const raioDetecao = isMobile ? raioBolinha + 8 : raioBolinha + 4;
+
+  const posicoes = [
+    { nome: 'SE', x: tokenTelaX + larguraTela + distanciaExternaTela, y: tokenTelaY + alturaTela + distanciaExternaTela },
+    { nome: 'SW', x: tokenTelaX - distanciaExternaTela, y: tokenTelaY + alturaTela + distanciaExternaTela },
+    { nome: 'NE', x: tokenTelaX + larguraTela + distanciaExternaTela, y: tokenTelaY - distanciaExternaTela },
+    { nome: 'NW', x: tokenTelaX - distanciaExternaTela, y: tokenTelaY - distanciaExternaTela }
+  ];
+
+  if (rotacao !== 0 && rotacao !== undefined) {
+    const cx = tokenTelaX + larguraTela / 2;
+    const cy = tokenTelaY + alturaTela / 2;
+    const angulo = anguloRotacaoCanvas(rotacao, 'selecao');
+    const cos = Math.cos(angulo);
+    const sin = Math.sin(angulo);
+    for (const p of posicoes) {
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      p.x = cx + dx * cos - dy * sin;
+      p.y = cy + dx * sin + dy * cos;
+    }
+  }
+
+  return {
+    posicoes,
+    raioBolinha,
+    raioDetecao,
+    distanciaExternaTela,
+    tamanhoBolinhaTela: TAMANHO_BOLINHA_TELA
+  };
+}
+
+export function rectIntersect(
+  rect1: { x: number; y: number; width: number; height: number },
+  rect2: { x: number; y: number; width: number; height: number }
+): boolean {
+  const rect1Right = rect1.x + rect1.width;
+  const rect1Bottom = rect1.y + rect1.height;
+  const rect2Right = rect2.x + rect2.width;
+  const rect2Bottom = rect2.y + rect2.height;
+
+  return !(rect1Right < rect2.x || rect1.x > rect2Right || rect1Bottom < rect2.y || rect1.y > rect2Bottom);
 }
 
 export const calcularNovaEscalaToken = (
@@ -49,6 +124,10 @@ export const calcularNovaEscalaToken = (
   return resultado;
 };
 
+/**
+ * Calcula o bounding box de um grupo de tokens usando coordenadas de mundo.
+ * Recebe tokens crus com {x, y, larguraOriginal, alturaOriginal, escala}.
+ */
 export const calcularBoundingBoxGrupo = (
   tokens: Token[]
 ): { x: number; y: number; largura: number; altura: number; larguraBase: number; alturaBase: number } | null => {
@@ -76,6 +155,10 @@ export const calcularBoundingBoxGrupo = (
   };
 };
 
+/**
+ * Move token para o final do array (camada superior).
+ * Útil para trazer token para frente.
+ */
 export const trazerTokenParaFrente = (
   tokens: Token[],
   tokenId: string
@@ -96,3 +179,153 @@ export const trazerTokenParaFrente = (
 
   return novosTokens;
 };
+
+/**
+ * Converte posição de mundo do token para coordenadas de tela (viewport).
+ * @param token - Token com {x, y}
+ * @param zoom - Nível de zoom atual
+ * @param position - Posição do mundo (pan)
+ */
+export const getTokenScreenPos = (
+  token: Token,
+  zoom: number,
+  position: { x: number; y: number }
+): { x: number; y: number } => {
+  return {
+    x: token.x * zoom + position.x,
+    y: token.y * zoom + position.y,
+  };
+};
+
+/**
+ * Calcula as dimensões do token em pixels de tela.
+ * @param token - Token com {larguraOriginal, alturaOriginal, escala}
+ * @param zoom - Nível de zoom atual
+ */
+export const getTokenScreenSize = (
+  token: Token,
+  zoom: number
+): { largura: number; altura: number } => {
+  const larguraMundo = (token.larguraOriginal || 50) * (token.escala || 1);
+  const alturaMundo = (token.alturaOriginal || 50) * (token.escala || 1);
+  return {
+    largura: larguraMundo * zoom,
+    altura: alturaMundo * zoom,
+  };
+};
+
+/**
+ * Detecta se o mouse está sobre uma das bolinhas de redimensionamento.
+ * Retorna o nome do canto (ex.: 'nw', 'se') ou null.
+ */
+export const detectarResizeHandle = (
+  mouseX: number,
+  mouseY: number,
+  tokenTelaX: number,
+  tokenTelaY: number,
+  larguraTela: number,
+  alturaTela: number,
+  zoom: number,
+  rotacao: number = 0
+): string | null => {
+  const { posicoes, raioDetecao } = calcularPosicoesBolinhas(
+    tokenTelaX,
+    tokenTelaY,
+    larguraTela,
+    alturaTela,
+    zoom,
+    rotacao
+  );
+
+  for (const bolinha of posicoes) {
+    const dx = mouseX - bolinha.x;
+    const dy = mouseY - bolinha.y;
+    if (Math.sqrt(dx * dx + dy * dy) <= raioDetecao) {
+      return bolinha.nome;
+    }
+  }
+  return null;
+};
+
+/**
+ * Calcula bounding box de um grupo de tokens usando suas posições de tela.
+ * Recebe tokens já com informação de tela (posicaoTela, tamanhoTela).
+ */
+export const calcularBoundingBoxTela = (
+  tokensComInfo: TokenComInfo[]
+): { x: number; y: number; largura: number; altura: number } | null => {
+  if (!tokensComInfo || tokensComInfo.length === 0) return null;
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  tokensComInfo.forEach((token: TokenComInfo) => {
+    if (!token || !token.posicaoTela || !token.tamanhoTela) return;
+    minX = Math.min(minX, token.posicaoTela.x);
+    minY = Math.min(minY, token.posicaoTela.y);
+    maxX = Math.max(maxX, token.posicaoTela.x + token.tamanhoTela.larguraTela);
+    maxY = Math.max(maxY, token.posicaoTela.y + token.tamanhoTela.alturaTela);
+  });
+
+  return {
+    x: minX,
+    y: minY,
+    largura: maxX - minX,
+    altura: maxY - minY,
+  };
+};
+
+/**
+ * Calcula bounding box de um grupo de tokens usando coordenadas de mundo originais.
+ * Recebe tokens com informação de tela, mas usa propriedades x, y, larguraOriginal, escala.
+ */
+export const calcularBoundingBoxMundo = (
+  tokensComInfo: TokenComInfo[]
+): { x: number; y: number; largura: number; altura: number; larguraBase: number; alturaBase: number } | null => {
+  if (!tokensComInfo || tokensComInfo.length === 0) return null;
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  tokensComInfo.forEach((token: TokenComInfo) => {
+    if (!token) return;
+    minX = Math.min(minX, token.x);
+    minY = Math.min(minY, token.y);
+    maxX = Math.max(maxX, token.x + (token.larguraOriginal * token.escala));
+    maxY = Math.max(maxY, token.y + (token.alturaOriginal * token.escala));
+  });
+
+  return {
+    x: minX,
+    y: minY,
+    largura: maxX - minX,
+    altura: maxY - minY,
+    larguraBase: maxX - minX,
+    alturaBase: maxY - minY,
+  };
+};
+
+/**
+ * Verifica se o token está bloqueado (por flag local ou por estar sob névoa para jogador).
+ * Função pura: recebe todos os dados necessários.
+ */
+export const isTokenBlocked = (
+  tokenId: string,
+  token: Token,
+  tokensBloqueados: { [key: string]: boolean },
+  isMaster: boolean,
+  fov: any
+): boolean => {
+  if (tokensBloqueados[tokenId] === true) return true;
+  if (!isMaster && token && fov?.estaCoberto && fov.estaCoberto(token.x, token.y)) return true;
+  return false;
+};
+
+export const getMaxZIndex = (tokens: any[]): number => {
+  return Math.max(...tokens.map((t: any) => t.zIndex || 0), 0);
+};
+export const podeEmitir = (ultimoRef: React.MutableRefObject<number>, throttleMs: number): boolean => { const agora = Date.now(); if (agora - ultimoRef.current >= throttleMs) { ultimoRef.current = agora; return true; } return false; };

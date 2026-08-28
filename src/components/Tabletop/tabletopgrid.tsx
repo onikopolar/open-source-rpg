@@ -31,6 +31,8 @@ import {
     loadSavedView,
     computeScreenInfo,
     showFeedback,
+    screenToWorld,
+    worldToScreen,
 } from './ConstantesMesa';
 import { initialUIState, uiReducer } from './RedutorUI';
 import { useMovimentoToken } from './useMovimentoToken';
@@ -39,7 +41,6 @@ import { useEventosMouse } from './useEventosMouse';
 import { useAtalhosTeclado } from './useAtalhosTeclado';
 import {
     useSelecaoToken,
-    calcularBoundingBoxGrupo,
 } from './useSelecaoToken';
 import { useRenderizacaoToken } from './useRenderizacaoToken';
 import { useSincronizacaoTokens } from './HooksNovos/useSincronizacaoTokens';
@@ -54,6 +55,7 @@ import { useMobileTabletop } from './Mobile/MobileTabletop';
 import { useTabletopTokens } from '../../hooks/useTabletopTokens';
 import { useRotacaoToken } from './useRotacaoToken';
 import socket from '../../utils/socket';
+import { getMaxZIndex, calcularBoundingBoxGrupo } from './UtilitariosToken';
 
 // Tipos locais temporários (substituir pelos tipos reais quando os hooks forem convertidos)
 type Token = any;
@@ -198,15 +200,14 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     const contextRef = useRef<CanvasRenderingContext2D | null>(null);
     const renderCallbackRef = useRef<(() => void) | null>(null);
     const uiStateRef = useRef<EstadoUI>(estadoUI);
-    const containerSizeRef = useRef({ width: 0, height: 0 }); // <-- ADICIONADO
+    const containerSizeRef = useRef({ width: 0, height: 0 });
 
     useEffect(() => {
         uiStateRef.current = estadoUI;
     }, [estadoUI]);
 
-    // ResizeObserver para monitorar tamanho do container
     useEffect(() => {
-        if (!isClient) return; // espera até o container existir
+        if (!isClient) return;
         const el = containerRef.current;
         if (!el) return;
 
@@ -220,7 +221,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         observer.observe(el);
 
         return () => observer.disconnect();
-    }, [isClient]); // <-- agora depende de isClient
+    }, [isClient]);
 
     const {
         tokensHistorico,
@@ -280,7 +281,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             if (!containerRef.current) {
                 return { x: novaX, y: novaY };
             }
-            const { width, height } = containerSizeRef.current; // <-- usa ref
+            const { width, height } = containerSizeRef.current;
             const mundoLarguraZoom = WORLD_WIDTH * zoomAtual;
             const mundoAlturaZoom = WORLD_HEIGHT * zoomAtual;
             const minX = width - mundoLarguraZoom;
@@ -294,11 +295,10 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         [estadoUI.zoom]
     );
 
+    // Conversão tela->mundo usando utilitário importado
     const telaParaMundo = useCallback(
         (mouseX: number, mouseY: number) => {
-            const x = (mouseX - estadoUI.position.x) / estadoUI.zoom;
-            const y = (mouseY - estadoUI.position.y) / estadoUI.zoom;
-            return { x, y };
+            return screenToWorld(mouseX, mouseY, estadoUI.zoom, estadoUI.position);
         },
         [estadoUI.position, estadoUI.zoom]
     );
@@ -446,7 +446,6 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     const { verificarSeMouseSobreToken, tokenEstaNaAreaSelecao } = useSelecaoToken(
         tokensLocal,
         tokensInfo,
-        estadoUI,
         estaDentroDoElemento
     );
 
@@ -624,79 +623,109 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
                 estadoUI.camadaSendoArrastada,
                 tokensInfo.length,
                 'Névoa',
-                getCorSheet(sheetId) // adicionado argumento cor
+                getCorSheet(sheetId)
             );
         },
         [estadoUI, todosItens, tokensInfo.length, sheetId, desenharItemArrastado]
     );
 
-    const desenharSelecoes = useCallback(
-        (contexto: CanvasRenderingContext2D) => {
-            const { zoom, tokensSelecionados, tokenSelecionado, tokenSendoArrastado,
-                camadasSelecionadas, camadaSelecionada, camadaSendoArrastada,
-                tokenRedimensionando, camadaRedimensionando, areaSelecao } = estadoUI;
-
-            const bboxDoItem = (item: any) => {
-                if (!item) return null;
-                return {
-                    x: item.posicaoTela.x,
-                    y: item.posicaoTela.y,
-                    largura: item.tamanhoTela.larguraTela,
-                    altura: item.tamanhoTela.alturaTela,
-                };
-            };
-
-            const itemValido = (item: any, tipo: string) => {
+    // Função auxiliar para desenhar seleção de um grupo de itens (tokens ou camadas)
+    const desenharSelecaoDeItens = useCallback((
+        contexto: CanvasRenderingContext2D,
+        indicesSelecionados: number[],
+        offset: number,
+        tipo: 'token' | 'nevoa',
+        zoom: number,
+        isMaster: boolean
+    ) => {
+        const itens = indicesSelecionados
+            .map((i: number) => todosItens[offset + i])
+            .filter((item: any) => {
                 if (!item) return false;
                 if (item.bloqueado) return false;
                 if (item.tipo !== tipo) return false;
                 if (!isMaster && item.oculto) return false;
                 return true;
-            };
+            });
 
-            if (tokensSelecionados.length > 1) {
-                const itens = tokensSelecionados
-                    .map((i: number) => todosItens[i])
-                    .filter((item: any) => itemValido(item, 'token'));
-                if (itens.length > 0) {
-                    desenharSelecao(contexto, calcularBoundingBoxGrupo(itens), zoom, itens.length, true);
-                }
-            }
+        if (itens.length === 0) return;
 
-            if (tokenSelecionado !== null && !tokenSendoArrastado && !camadaSendoArrastada && tokensSelecionados.length <= 1) {
+        if (itens.length > 1) {
+            desenharSelecao(contexto, calcularBoundingBoxGrupo(itens), zoom, itens.length, true);
+        } else {
+            const item = itens[0];
+            desenharSelecao(
+                contexto,
+                {
+                    x: item.posicaoTela.x,
+                    y: item.posicaoTela.y,
+                    largura: item.tamanhoTela.larguraTela,
+                    altura: item.tamanhoTela.alturaTela,
+                },
+                zoom,
+                1,
+                true,
+                item.escala,
+                item.rotacao || 0,
+                !!estadoUI.tokenRedimensionando || !!estadoUI.camadaRedimensionando
+            );
+        }
+    }, [todosItens, estadoUI.tokenRedimensionando, estadoUI.camadaRedimensionando]);
+
+    const desenharSelecoes = useCallback(
+        (contexto: CanvasRenderingContext2D) => {
+            const { zoom, tokensSelecionados, tokenSelecionado, camadasSelecionadas, camadaSelecionada, areaSelecao } = estadoUI;
+
+            // Seleção de tokens
+            if (tokensSelecionados.length > 0) {
+                desenharSelecaoDeItens(contexto, tokensSelecionados, 0, 'token', zoom, isMaster);
+            } else if (tokenSelecionado !== null && !estadoUI.tokenSendoArrastado && !estadoUI.camadaSendoArrastada) {
                 const item = todosItens[tokenSelecionado];
-                if (itemValido(item, 'token')) {
-                    if (!isMaster && item.oculto) return;
+                if (item && !item.bloqueado && (!item.oculto || isMaster)) {
                     desenharSelecao(
                         contexto,
-                        bboxDoItem(item),
+                        {
+                            x: item.posicaoTela.x,
+                            y: item.posicaoTela.y,
+                            largura: item.tamanhoTela.larguraTela,
+                            altura: item.tamanhoTela.alturaTela,
+                        },
                         zoom,
                         1,
                         true,
                         item.escala,
-                        item.rotacao,
-                        !!tokenRedimensionando
+                        item.rotacao || 0,
+                        !!estadoUI.tokenRedimensionando
                     );
                 }
             }
 
-            if (camadasSelecionadas.length > 1) {
-                const offset = tokensInfo.length;
-                const itens = camadasSelecionadas
-                    .map((i: number) => todosItens[offset + i])
-                    .filter((item: any) => itemValido(item, 'nevoa'));
-                if (itens.length > 0) {
-                    desenharSelecao(contexto, calcularBoundingBoxGrupo(itens), zoom, itens.length, true);
+            // Seleção de camadas de névoa
+            const offsetCamadas = tokensInfo.length;
+            if (camadasSelecionadas.length > 0) {
+                desenharSelecaoDeItens(contexto, camadasSelecionadas, offsetCamadas, 'nevoa', zoom, isMaster);
+            } else if (camadaSelecionada !== null && !estadoUI.camadaSendoArrastada && !estadoUI.tokenSendoArrastado) {
+                const item = todosItens[offsetCamadas + camadaSelecionada];
+                if (item && !item.bloqueado) {
+                    desenharSelecao(
+                        contexto,
+                        {
+                            x: item.posicaoTela.x,
+                            y: item.posicaoTela.y,
+                            largura: item.tamanhoTela.larguraTela,
+                            altura: item.tamanhoTela.alturaTela,
+                        },
+                        zoom,
+                        1,
+                        true,
+                        item.escala,
+                        0,
+                        !!estadoUI.camadaRedimensionando
+                    );
                 }
             }
 
-            if (camadaSelecionada !== null && !camadaSendoArrastada && !tokenSendoArrastado) {
-                const item = todosItens[tokensInfo.length + camadaSelecionada];
-                if (itemValido(item, 'nevoa')) {
-                    desenharSelecao(contexto, bboxDoItem(item), zoom, 1, true, item.escala, 0, !!camadaRedimensionando);
-                }
-            }
-
+            // Área de seleção retangular
             if (areaSelecao.ativo) {
                 desenharSelecao(contexto, {
                     x: Math.min(areaSelecao.inicioX, areaSelecao.fimX),
@@ -706,7 +735,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
                 }, zoom, 1, false);
             }
         },
-        [estadoUI, todosItens, tokensInfo.length, isMaster]
+        [estadoUI, todosItens, tokensInfo.length, isMaster, desenharSelecaoDeItens]
     );
 
     const desenharArrastoRemoto = useCallback(
@@ -827,8 +856,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             const token = tokensLocal.find((t: Token) => t.id === tokenId);
             if (!token) return;
 
-            const maxZIndex = Math.max(...tokensLocal.map((t: Token) => t.zIndex || 0), 0);
-            const novoZIndex = maxZIndex + 1;
+            const novoZIndex = getMaxZIndex(tokensLocal) + 1;
 
             setTokensLocal((prev: Token[]) =>
                 prev.map((t: Token) => {

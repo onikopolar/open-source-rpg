@@ -1,6 +1,6 @@
 import { useCallback, useRef } from "react";
-import { calcularNovaEscalaToken } from "./UtilitariosToken";
-import { clamp } from "./ConstantesMesa";
+import { calcularNovaEscalaToken, calcularBoundingBoxMundo, podeEmitir } from "./UtilitariosToken";
+import { clamp, screenToWorld } from "./ConstantesMesa";
 
 // Tipos locais temporários (substituir pelos tipos reais quando os módulos forem convertidos)
 type Token = any;
@@ -14,7 +14,7 @@ type ItemRedimensionavel = {
 };
 type EstadoInicialRedimensionamento = {
     mouseInicialMundo?: { x: number; y: number };
-    boundingBox?: { x: number; y: number; width: number; height: number };
+    boundingBox?: { x: number; y: number; largura: number; altura: number };
     centro?: { x: number; y: number };
     tokens?: { [indice: number]: { x: number; y: number; escala: number; larguraOriginal: number; alturaOriginal: number } };
     mouseInicial?: { x: number; y: number };
@@ -57,32 +57,21 @@ export function useRedimensionamentoToken({
         indicesGrupo: number[] = [],
         rotacao: number = 0
     ): Token[] => {
-        // Implementação mantida, com casts onde necessário
         if (isGroupResize && indicesGrupo.length > 0) {
             if (!resizeStartStateRef.current) {
-                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                const tokensInfo = indicesGrupo
+                    .map(indice => tokensAtuais[indice])
+                    .filter(Boolean);
+                const boundingBox = calcularBoundingBoxMundo(tokensInfo);
 
-                indicesGrupo.forEach(indice => {
-                    const token = tokensAtuais[indice];
-                    if (token) {
-                        minX = Math.min(minX, token.x);
-                        minY = Math.min(minY, token.y);
-                        maxX = Math.max(maxX, token.x + (token.larguraOriginal * token.escala));
-                        maxY = Math.max(maxY, token.y + (token.alturaOriginal * token.escala));
-                    }
-                });
-
-                if (minX === Infinity || minY === Infinity || maxX === -Infinity || maxY === -Infinity) {
+                if (!boundingBox) {
                     return tokensAtuais;
                 }
 
-                const centroX = minX + (maxX - minX) / 2;
-                const centroY = minY + (maxY - minY) / 2;
+                const centroX = boundingBox.x + boundingBox.largura / 2;
+                const centroY = boundingBox.y + boundingBox.altura / 2;
 
-                const mouseInicialMundo = {
-                    x: (mouseX - position.x) / zoom,
-                    y: (mouseY - position.y) / zoom
-                };
+                const mouseInicialMundo = screenToWorld(mouseX, mouseY, zoom, position);
 
                 const estadoInicialTokens: { [indice: number]: { x: number; y: number; escala: number; larguraOriginal: number; alturaOriginal: number } } = {};
                 indicesGrupo.forEach(indice => {
@@ -100,12 +89,7 @@ export function useRedimensionamentoToken({
 
                 resizeStartStateRef.current = {
                     mouseInicialMundo,
-                    boundingBox: {
-                        x: minX,
-                        y: minY,
-                        width: maxX - minX,
-                        height: maxY - minY
-                    },
+                    boundingBox,
                     centro: { x: centroX, y: centroY },
                     tokens: estadoInicialTokens
                 };
@@ -122,17 +106,14 @@ export function useRedimensionamentoToken({
                 return tokensAtuais;
             }
 
-            const mundo = {
-                mundoX: (mouseX - position.x) / zoom,
-                mundoY: (mouseY - position.y) / zoom
-            };
+            const mundo = screenToWorld(mouseX, mouseY, zoom, position);
 
-            if (isNaN(mundo.mundoX) || isNaN(mundo.mundoY)) {
+            if (isNaN(mundo.x) || isNaN(mundo.y)) {
                 return tokensAtuais;
             }
 
-            const boxW = estadoInicial.boundingBox.width;
-            const boxH = estadoInicial.boundingBox.height;
+            const boxW = estadoInicial.boundingBox.largura;
+            const boxH = estadoInicial.boundingBox.altura;
             const bx = estadoInicial.boundingBox.x;
             const by = estadoInicial.boundingBox.y;
             const modo = modoRedimensionamento?.toLowerCase();
@@ -152,8 +133,8 @@ export function useRedimensionamentoToken({
             if (modo === 'ne' || modo === 'nw') signY = -1;
             const dirX = signX * boxW / Math.max(distDiagonal, 1);
             const dirY = signY * boxH / Math.max(distDiagonal, 1);
-            const dx = mundo.mundoX - mouseInicialX;
-            const dy = mundo.mundoY - mouseInicialY;
+            const dx = mundo.x - mouseInicialX;
+            const dy = mundo.y - mouseInicialY;
             const deltaProjetado = dx * dirX + dy * dirY;
             let escalaFinal = 1 + deltaProjetado / distDiagonal;
             escalaFinal = Math.max(0.1, escalaFinal);
@@ -237,12 +218,9 @@ export function useRedimensionamentoToken({
             return tokensAtuais;
         }
 
-        const mundo = {
-            mundoX: (mouseX - position.x) / zoom,
-            mundoY: (mouseY - position.y) / zoom
-        };
+        const mundo = screenToWorld(mouseX, mouseY, zoom, position);
 
-        if (isNaN(mundo.mundoX) || isNaN(mundo.mundoY)) {
+        if (isNaN(mundo.x) || isNaN(mundo.y)) {
             return tokensAtuais;
         }
 
@@ -255,8 +233,8 @@ export function useRedimensionamentoToken({
             return tokensAtuais;
         }
 
-        let mouseRefX = mundo.mundoX;
-        let mouseRefY = mundo.mundoY;
+        let mouseRefX = mundo.x;
+        let mouseRefY = mundo.y;
         if (rotacao !== 0) {
             const larguraInicial = (estadoInicial.itemInicial.larguraOriginal || 50) * estadoInicial.itemInicial.escala;
             const alturaInicial = (estadoInicial.itemInicial.alturaOriginal || 50) * estadoInicial.itemInicial.escala;
@@ -265,8 +243,8 @@ export function useRedimensionamentoToken({
             const angulo = -(rotacao * Math.PI) / 180;
             const cos = Math.cos(angulo);
             const sin = Math.sin(angulo);
-            const dx = mundo.mundoX - cx;
-            const dy = mundo.mundoY - cy;
+            const dx = mundo.x - cx;
+            const dy = mundo.y - cy;
             mouseRefX = cx + dx * cos - dy * sin;
             mouseRefY = cy + dx * sin + dy * cos;
         }
@@ -319,10 +297,7 @@ export function useRedimensionamentoToken({
         };
 
         if (emitirTokenMoved && emitirDragEnd) {
-            const agora = Date.now();
-            const timeSinceLastEmit = agora - ultimoEmitRef.current;
-            if (timeSinceLastEmit >= THROTTLE_MS) {
-                ultimoEmitRef.current = agora;
+            if (podeEmitir(ultimoEmitRef, THROTTLE_MS)) {
                 emitirTokenMoved(itemAtual.id, {
                     escala: novaEscala,
                     x: novosTokens[indice].x,

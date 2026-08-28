@@ -7,7 +7,7 @@ type TokenUpdateData = { id: string; [key: string]: any };
 type UIUpdateAction = { type: string; payload?: any };
 
 interface SincronizacaoTokensProps {
-  socket: any; // substituir por tipo do socket quando definido
+  socket: any;
   tabletopId: string;
   isMaster: boolean;
   sheetId: string | null;
@@ -45,99 +45,100 @@ export function useSincronizacaoTokens({
     [socket]
   );
 
+  // Função local para obter nome de usuário padronizado
+  const getNomeUsuario = useCallback(() => {
+    return isMaster ? 'Mestre' : playerName || `Player ${sheetId}`;
+  }, [isMaster, playerName, sheetId]);
+
   const emitirSelecao = useCallback(
     (tokenId: string) => {
-      const nomeUsuario = isMaster ? 'Mestre' : playerName || `Player ${sheetId}`;
-      const cor = getCorSheet(sheetId);
       emitirEvento('tokenSelected', {
         tabletopId,
         tokenId,
         userId,
-        nome: nomeUsuario,
-        color: cor,
+        nome: getNomeUsuario(),
+        color: getCorSheet(sheetId),
         sheetId,
       });
     },
-    [socket, tabletopId, isMaster, sheetId, playerName, emitirEvento, userId]
+    [tabletopId, userId, getNomeUsuario, sheetId, emitirEvento]
   );
 
   const emitirDeselecao = useCallback(
     (tokenId: string) => {
       emitirEvento('tokenDeselected', { tabletopId, tokenId, userId });
     },
-    [socket, tabletopId, emitirEvento, userId]
+    [tabletopId, userId, emitirEvento]
   );
 
   const emitirDragStart = useCallback(
     (tokenId: string) => {
-      const nomeUsuario = isMaster ? 'Mestre' : playerName || `Player ${sheetId}`;
       emitirEvento('tokenDragStart', {
         tabletopId,
         tokenId,
         userId,
-        nome: nomeUsuario,
+        nome: getNomeUsuario(),
         sheetId,
       });
     },
-    [socket, tabletopId, isMaster, sheetId, playerName, emitirEvento, userId]
+    [tabletopId, userId, getNomeUsuario, sheetId, emitirEvento]
   );
 
   const emitirDragEnd = useCallback(
     (tokenId: string) => {
       emitirEvento('tokenDragEnd', { tabletopId, tokenId, userId });
     },
-    [socket, tabletopId, emitirEvento, userId]
+    [tabletopId, userId, emitirEvento]
   );
 
   const emitirTokenMoved = useCallback(
     (tokenId: string, dados: any) => {
       emitirEvento('tokenMoved', { tabletopId, id: tokenId, userId, ...dados });
     },
-    [socket, tabletopId, emitirEvento, userId]
+    [tabletopId, userId, emitirEvento]
   );
 
   const emitirTokenCreated = useCallback(
     (token: Token) => {
-      if (!socket || !socket.connected) return;
       const { imageBase64, ...tokenSemBase64 } = token;
       emitirEvento('tokenCreated', { tabletopId, ...tokenSemBase64, userId });
     },
-    [socket, tabletopId, emitirEvento, userId]
+    [tabletopId, userId, emitirEvento]
   );
 
   const emitirTokenDeleted = useCallback(
     (tokenId: string) => {
       emitirEvento('tokenDeleted', { tabletopId, id: tokenId, userId });
     },
-    [socket, tabletopId, emitirEvento, userId]
+    [tabletopId, userId, emitirEvento]
   );
 
   const emitirTokenVisibilityChanged = useCallback(
     (tokenId: string, oculto: boolean) => {
       emitirEvento('tokenVisibilityChanged', { tabletopId, id: tokenId, oculto, userId });
     },
-    [socket, tabletopId, emitirEvento, userId]
+    [tabletopId, userId, emitirEvento]
   );
 
   const emitirTokenLockChanged = useCallback(
     (tokenId: string, bloqueado: boolean) => {
       emitirEvento('tokenLockChanged', { tabletopId, id: tokenId, bloqueado, userId });
     },
-    [socket, tabletopId, emitirEvento, userId]
+    [tabletopId, userId, emitirEvento]
   );
 
   const emitirTokenInverted = useCallback(
     (tokenId: string, invertido: boolean) => {
       emitirEvento('tokenInverted', { tabletopId, id: tokenId, invertido, userId });
     },
-    [socket, tabletopId, emitirEvento, userId]
+    [tabletopId, userId, emitirEvento]
   );
 
   const emitirTokenZIndexChanged = useCallback(
     (tokenId: string, zIndex: number) => {
       emitirEvento('tokenUpdated', { tabletopId, id: tokenId, zIndex, userId });
     },
-    [socket, tabletopId, emitirEvento, userId]
+    [tabletopId, userId, emitirEvento]
   );
 
   useEffect(() => {
@@ -161,22 +162,23 @@ export function useSincronizacaoTokens({
       socket.off('connect', joinRoom);
       socket.off('reconnect', joinRoom);
     };
-  }, [tabletopId, socket]);
+  }, [socket, tabletopId]);
+
+  // Função para ignorar eventos do próprio usuário
+  const deveIgnorarEvento = useCallback((data: any) => {
+    return data.userId === userId;
+  }, [userId]);
 
   useEffect(() => {
     if (!socket) return;
 
     const handleTokenUpdated = (data: TokenUpdateData) => {
-      if (data.userId === userId) return;
+      if (deveIgnorarEvento(data)) return;
 
       const sendoArrastadoRemotamente = !!arrastosRemotosRef.current[data.id];
 
       if (onAnimateTarget && data.x !== undefined && data.y !== undefined) {
-        if (sendoArrastadoRemotamente) {
-          onAnimateTarget(data.id, data.x, data.y, true);
-        } else {
-          onAnimateTarget(data.id, data.x, data.y);
-        }
+        onAnimateTarget(data.id, data.x, data.y, sendoArrastadoRemotamente ? true : undefined);
       }
 
       if (onTokenUpdate) {
@@ -191,43 +193,31 @@ export function useSincronizacaoTokens({
 
       if (onUIUpdate) {
         if (data.oculto !== undefined) {
-          onUIUpdate({
-            type: 'SET_TOKEN_VISIBILITY',
-            payload: { tokenId: data.id, oculto: data.oculto },
-          });
+          onUIUpdate({ type: 'SET_TOKEN_VISIBILITY', payload: { tokenId: data.id, oculto: data.oculto } });
         }
         if (data.bloqueado !== undefined) {
-          onUIUpdate({
-            type: 'SET_TOKEN_BLOCK',
-            payload: { tokenId: data.id, bloqueado: data.bloqueado },
-          });
+          onUIUpdate({ type: 'SET_TOKEN_BLOCK', payload: { tokenId: data.id, bloqueado: data.bloqueado } });
         }
         if (data.invertido !== undefined) {
-          onUIUpdate({
-            type: 'SET_TOKEN_INVERT',
-            payload: { tokenId: data.id, invertido: data.invertido },
-          });
+          onUIUpdate({ type: 'SET_TOKEN_INVERT', payload: { tokenId: data.id, invertido: data.invertido } });
         }
       }
     };
 
     const handleTokenCreated = (data: TokenUpdateData) => {
-      if (data.userId === userId) return;
+      if (deveIgnorarEvento(data)) return;
 
       if (tokensLocalRef?.current && tokensLocalRef.current.some((t) => t.id === data.id)) {
         return;
       }
 
       if (onTokenUpdate) {
-        onTokenUpdate(data, (prev) => {
-          const novos = [...prev, data];
-          return novos;
-        });
+        onTokenUpdate(data, (prev) => [...prev, data]);
       }
     };
 
     const handleTokenDeleted = (data: { id: string; userId?: string }) => {
-      if (data.userId === userId) return;
+      if (deveIgnorarEvento(data)) return;
 
       if (onTokenUpdate) {
         onTokenUpdate(data, (prev) => prev.filter((t) => t.id !== data.id));
@@ -235,7 +225,7 @@ export function useSincronizacaoTokens({
     };
 
     const handleTokenDragStart = (data: { tokenId: string; nome: string; sheetId?: string; userId?: string }) => {
-      if (data.userId === userId) return;
+      if (deveIgnorarEvento(data)) return;
 
       setArrastosRemotos((prev) => ({
         ...prev,
@@ -248,7 +238,7 @@ export function useSincronizacaoTokens({
     };
 
     const handleTokenDragEnd = (data: { tokenId: string; userId?: string }) => {
-      if (data.userId === userId) return;
+      if (deveIgnorarEvento(data)) return;
 
       setArrastosRemotos((prev) => {
         const newState = { ...prev };
@@ -258,7 +248,7 @@ export function useSincronizacaoTokens({
     };
 
     const handleTokensMoved = (data: { userId?: string; tokens?: { id: string; x: number; y: number }[] }) => {
-      if (data.userId === userId) return;
+      if (deveIgnorarEvento(data)) return;
 
       if (onAnimateTarget && data.tokens) {
         data.tokens.forEach(({ id, x, y }) => {
@@ -297,7 +287,7 @@ export function useSincronizacaoTokens({
       socket.off('tabletop:tokenDragStart', handleTokenDragStart);
       socket.off('tabletop:tokenDragEnd', handleTokenDragEnd);
     };
-  }, [socket, onTokenUpdate, onUIUpdate, tokensLocalRef, userId, onAnimateTarget]);
+  }, [socket, onTokenUpdate, onUIUpdate, tokensLocalRef, userId, onAnimateTarget, deveIgnorarEvento]);
 
   return {
     arrastosRemotos,

@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from "react";
+import { screenToWorld, worldToScreen } from './ConstantesMesa';
 
 // Tipos locais temporários (substituir por tipos reais quando possível)
 type CamadaNevoa = {
@@ -17,7 +18,7 @@ type PosicaoMundo = { x: number; y: number };
 
 interface NuvemFOVProps {
   isMaster?: boolean;
-  socket?: any; // substituir por tipo do socket quando disponível
+  socket?: any;
   tabletopId: string;
   onRenderCallback?: () => void;
 }
@@ -68,6 +69,16 @@ export function useNuvemFOV({
   useEffect(() => {
     fimDesenhoRef.current = fimDesenho;
   }, [fimDesenho]);
+
+  // Utilitário local para emissão de eventos de socket
+  const emitirEventoNevoa = useCallback((evento: string, dados: any, logMensagem?: string) => {
+    if (!socket?.connected) {
+      console.warn(`[NuvemFOV] Socket não conectado, não emitindo ${evento}`);
+      return;
+    }
+    socket.emit(`tabletop:${evento}`, { tabletopId, ...dados });
+    if (logMensagem) console.log(logMensagem);
+  }, [socket, tabletopId]);
 
   const criarCamadaServidor = useCallback(async (camada: CamadaNevoa): Promise<CamadaNevoa | null> => {
     if (!isMaster) return null;
@@ -245,13 +256,8 @@ export function useNuvemFOV({
       return [...prev, { ...camadaPersistida, tipo: 'nevoa' }];
     });
 
-    console.log('[NuvemFOV] Emitindo nevoaCreated, socket conectado?', socket?.connected);
-    if (socket?.connected) {
-      socket.emit('tabletop:nevoaCreated', { tabletopId, ...camadaPersistida });
-    } else {
-      console.warn('[NuvemFOV] Socket não conectado, não emitindo evento');
-    }
-  }, [isMaster, criarCamadaServidor, socket, tabletopId]);
+    emitirEventoNevoa('nevoaCreated', camadaPersistida, '[NuvemFOV] Emitindo nevoaCreated');
+  }, [isMaster, criarCamadaServidor, emitirEventoNevoa]);
 
   const atualizarCamada = useCallback(async (id: string, alteracoes: Partial<CamadaNevoa>) => {
     if (!isMaster) return;
@@ -265,17 +271,11 @@ export function useNuvemFOV({
       if (!camadaAlterada) return prev;
 
       atualizarCamadaServidor(camadaAlterada);
-
-      console.log('[NuvemFOV] Emitindo nevoaUpdated, socket conectado?', socket?.connected);
-      if (socket?.connected) {
-        socket.emit('tabletop:nevoaUpdated', { tabletopId, ...camadaAlterada });
-      } else {
-        console.warn('[NuvemFOV] Socket não conectado, não emitindo evento');
-      }
+      emitirEventoNevoa('nevoaUpdated', camadaAlterada, '[NuvemFOV] Emitindo nevoaUpdated');
 
       return nova;
     });
-  }, [isMaster, atualizarCamadaServidor, socket, tabletopId]);
+  }, [isMaster, atualizarCamadaServidor, emitirEventoNevoa]);
 
   const removerCamada = useCallback(async (id: string) => {
     if (!isMaster) return;
@@ -284,14 +284,8 @@ export function useNuvemFOV({
     setCamadasNevoa(prev => prev.filter(c => c.id !== id));
 
     deletarCamadaServidor(id);
-
-    console.log('[NuvemFOV] Emitindo nevoaDeleted, socket conectado?', socket?.connected);
-    if (socket?.connected) {
-      socket.emit('tabletop:nevoaDeleted', { tabletopId, id });
-    } else {
-      console.warn('[NuvemFOV] Socket não conectado, não emitindo evento');
-    }
-  }, [isMaster, deletarCamadaServidor, socket, tabletopId]);
+    emitirEventoNevoa('nevoaDeleted', { id }, '[NuvemFOV] Emitindo nevoaDeleted');
+  }, [isMaster, deletarCamadaServidor, emitirEventoNevoa]);
 
   const ativarModoDesenho = useCallback(() => {
     if (!isMaster) return;
@@ -304,12 +298,10 @@ export function useNuvemFOV({
     setDesenhando(false);
   }, [isMaster]);
 
+  // Usa screenToWorld de ConstantesMesa
   const telaParaMundo = useCallback((telaX: number, telaY: number): PosicaoMundo => {
     const { zoom, position } = uiStateRef.current;
-    return {
-      x: (telaX - position.x) / zoom,
-      y: (telaY - position.y) / zoom
-    };
+    return screenToWorld(telaX, telaY, zoom, position);
   }, []);
 
   const iniciarDesenho = useCallback((telaX: number, telaY: number) => {
@@ -395,13 +387,10 @@ export function useNuvemFOV({
     const alpha = isMaster ? 0.6 : 1.0;
     context.fillStyle = `rgba(0, 0, 0, ${alpha})`;
     camadasNevoa.forEach(area => {
-      const larguraMundo = area.larguraOriginal * area.escala;
-      const alturaMundo = area.alturaOriginal * area.escala;
-      const telaX = area.x * zoom + position.x;
-      const telaY = area.y * zoom + position.y;
-      const telaLargura = larguraMundo * zoom;
-      const telaAltura = alturaMundo * zoom;
-      context.fillRect(telaX, telaY, telaLargura, telaAltura);
+      const pos = worldToScreen(area.x, area.y, zoom, position);
+      const larguraTela = area.larguraOriginal * area.escala * zoom;
+      const alturaTela = area.alturaOriginal * area.escala * zoom;
+      context.fillRect(pos.x, pos.y, larguraTela, alturaTela);
     });
 
     if (desenhando && isMaster) {
@@ -409,27 +398,21 @@ export function useNuvemFOV({
       const y1 = Math.min(inicioDesenho.y, fimDesenho.y);
       const x2 = Math.max(inicioDesenho.x, fimDesenho.x);
       const y2 = Math.max(inicioDesenho.y, fimDesenho.y);
-      const telaX = x1 * zoom + position.x;
-      const telaY = y1 * zoom + position.y;
-      const telaLargura = (x2 - x1) * zoom;
-      const telaAltura = (y2 - y1) * zoom;
+      const pos1 = worldToScreen(x1, y1, zoom, position);
+      const largura = (x2 - x1) * zoom;
+      const altura = (y2 - y1) * zoom;
       context.strokeStyle = '#ff4444';
       context.lineWidth = 2 / zoom;
       context.setLineDash([5 / zoom, 5 / zoom]);
-      context.strokeRect(telaX, telaY, telaLargura, telaAltura);
+      context.strokeRect(pos1.x, pos1.y, largura, altura);
       context.setLineDash([]);
     }
   }, [camadasNevoa, desenhando, inicioDesenho, fimDesenho, isMaster]);
 
   const getCamadaComInfo = useCallback((camada: CamadaNevoa, zoom: number, position: { x: number; y: number }) => {
+    const posicaoTela = worldToScreen(camada.x, camada.y, zoom, position);
     const larguraMundo = camada.larguraOriginal * camada.escala;
     const alturaMundo = camada.alturaOriginal * camada.escala;
-    const posicaoTela = {
-      x: (camada.x * zoom) + position.x,
-      y: (camada.y * zoom) + position.y
-    };
-    const larguraTela = larguraMundo * zoom;
-    const alturaTela = alturaMundo * zoom;
     return {
       ...camada,
       posicaoTela,
@@ -438,40 +421,40 @@ export function useNuvemFOV({
         alturaOriginal: camada.alturaOriginal,
         larguraMundo,
         alturaMundo,
-        larguraTela,
-        alturaTela
+        larguraTela: larguraMundo * zoom,
+        alturaTela: alturaMundo * zoom,
       }
     };
+  }, []);
+
+  // Função interna para verificar se um ponto está dentro de uma camada
+  const pontoDentroDaCamada = useCallback((camada: CamadaNevoa, mundoX: number, mundoY: number, tolerancia: number = 0): boolean => {
+    const larguraAtual = camada.larguraOriginal * camada.escala;
+    const alturaAtual = camada.alturaOriginal * camada.escala;
+    return mundoX >= camada.x - tolerancia &&
+      mundoX <= camada.x + larguraAtual + tolerancia &&
+      mundoY >= camada.y - tolerancia &&
+      mundoY <= camada.y + alturaAtual + tolerancia;
   }, []);
 
   const encontrarCamadaNaPosicao = useCallback((mundoX: number, mundoY: number): CamadaNevoa | null => {
     const TOLERANCIA = 12 / (uiStateRef.current.zoom || 1);
     for (let i = camadasNevoa.length - 1; i >= 0; i--) {
-      const camada = camadasNevoa[i];
-      const larguraAtual = camada.larguraOriginal * camada.escala;
-      const alturaAtual = camada.alturaOriginal * camada.escala;
-      const dentro = mundoX >= camada.x - TOLERANCIA &&
-        mundoX <= camada.x + larguraAtual + TOLERANCIA &&
-        mundoY >= camada.y - TOLERANCIA &&
-        mundoY <= camada.y + alturaAtual + TOLERANCIA;
-      if (dentro) return camada;
+      if (pontoDentroDaCamada(camadasNevoa[i], mundoX, mundoY, TOLERANCIA)) {
+        return camadasNevoa[i];
+      }
     }
     return null;
-  }, [camadasNevoa]);
+  }, [camadasNevoa, pontoDentroDaCamada]);
 
   const estaCoberto = useCallback((mundoX: number, mundoY: number): boolean => {
     for (let i = 0; i < camadasNevoa.length; i++) {
-      const area = camadasNevoa[i];
-      const larguraAtual = area.larguraOriginal * area.escala;
-      const alturaAtual = area.alturaOriginal * area.escala;
-      const dentro = mundoX >= area.x &&
-        mundoX <= area.x + larguraAtual &&
-        mundoY >= area.y &&
-        mundoY <= area.y + alturaAtual;
-      if (dentro) return true;
+      if (pontoDentroDaCamada(camadasNevoa[i], mundoX, mundoY)) {
+        return true;
+      }
     }
     return false;
-  }, [camadasNevoa]);
+  }, [camadasNevoa, pontoDentroDaCamada]);
 
   return {
     modoDesenho,
@@ -493,7 +476,7 @@ export function useNuvemFOV({
     telaParaMundo,
     mundoParaTela: (mundoX: number, mundoY: number): PosicaoMundo => {
       const { zoom, position } = uiStateRef.current;
-      return { x: mundoX * zoom + position.x, y: mundoY * zoom + position.y };
+      return worldToScreen(mundoX, mundoY, zoom, position);
     },
     setUIStateRef,
     registrarCallbackRender: () => { },

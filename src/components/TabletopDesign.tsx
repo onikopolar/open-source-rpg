@@ -2,7 +2,7 @@ import React from "react";
 import { Box } from "@mui/material";
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
 import BrushIcon from '@mui/icons-material/Brush';
-import { calcularPosicoesBolinhas } from "./Tabletop/useSelecaoToken";
+import { calcularPosicoesBolinhas } from "./Tabletop/UtilitariosToken";
 import { anguloRotacaoCanvas } from "./Tabletop/useRotacaoToken";
 
 // Tipos auxiliares
@@ -142,7 +142,7 @@ export function desenharBolinhasRedimensionamento(
 ): void {
   ctx.save();
   const { posicoes, raioBolinha } = calcularPosicoesBolinhas(x, y, largura, altura, zoom, rotacao);
-  posicoes.forEach((pos) => {
+  posicoes.forEach((pos: { nome: string; x: number; y: number }) => {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
     ctx.shadowBlur = 3;
     ctx.beginPath();

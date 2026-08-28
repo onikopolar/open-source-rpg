@@ -1,8 +1,8 @@
 import { useCallback } from "react";
-import { clamp, MIN_ZOOM, MAX_ZOOM } from "./ConstantesMesa";
+import { clamp, MIN_ZOOM, MAX_ZOOM, calcularZoomNoPonto } from "./ConstantesMesa";
 
 interface UseEventosMouseProps {
-  uiState: any; // temporário até definirmos o tipo real
+  uiState: any;
   uiDispatch: React.Dispatch<any>;
   containerRef: React.RefObject<HTMLDivElement | null>;
   dragStartRef: React.MutableRefObject<{ x: number; y: number }>;
@@ -28,25 +28,21 @@ export function useEventosMouse(
       const mouseX = event.clientX - rect.left;
       const mouseY = event.clientY - rect.top;
 
-      const worldXBefore = (mouseX - uiState.position.x) / uiState.zoom;
-      const worldYBefore = (mouseY - uiState.position.y) / uiState.zoom;
-
       const zoomSpeed = 0.1;
       const zoomFactor = event.deltaY < 0 ? 1 + zoomSpeed : 1 - zoomSpeed;
       const newZoom = clamp(uiState.zoom * zoomFactor, MIN_ZOOM, MAX_ZOOM);
 
       if (uiState.zoom !== newZoom) {
-        const worldXAfter = (mouseX - uiState.position.x) / newZoom;
-        const worldYAfter = (mouseY - uiState.position.y) / newZoom;
-
+        const { newPosition } = calcularZoomNoPonto(
+          mouseX,
+          mouseY,
+          uiState.zoom,
+          newZoom,
+          uiState.position
+        );
+        const constrained = restringirPosicao(newPosition.x, newPosition.y);
         uiDispatch({ type: 'SET_ZOOM', payload: newZoom });
-        uiDispatch({
-          type: 'SET_POSITION',
-          payload: restringirPosicao(
-            uiState.position.x + ((worldXAfter - worldXBefore) * newZoom),
-            uiState.position.y + ((worldYAfter - worldYBefore) * newZoom)
-          )
-        });
+        uiDispatch({ type: 'SET_POSITION', payload: constrained });
       }
     },
     [uiState.zoom, uiState.position, uiDispatch, containerRef, restringirPosicao]
