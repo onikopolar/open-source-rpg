@@ -1,13 +1,14 @@
 import io from 'socket.io-client';
 
-const isProd = typeof window !== 'undefined' && window.location.hostname !== 'localhost';
+const isProd = process.env.NODE_ENV === 'production';
 
-// ⏱️ Habilita debug interno do socket.io-client (mostra timing de cada pacote)
-if (!isProd && typeof localStorage !== 'undefined') {
-  localStorage.debug = 'socket.io-client:*';
-}
+// Socket server em processo separado (porta 3001).
+// Em dev: conecta no subdominio dedicado via Cloudflare Tunnel (WSS).
+// Em prod: usa NEXT_PUBLIC_SOCKET_URL do .env
+const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL
+  || (!isProd ? 'https://open-source-rpg-socket.oniko.org' : undefined);
 
-const socket = io({
+const socket = io(SOCKET_URL, {
   // WebSocket primeiro, polling como fallback
   // Essencial: mobile/Funnel frequentemente falha WebSocket puro
   transports: ['websocket', 'polling'],

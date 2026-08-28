@@ -167,7 +167,6 @@ export function useHistoricoTokens({
         if (JSON.stringify(tokensState) !== JSON.stringify(ultimoEstadoRef.current)) {
             pushTokensHistory(tokensState);
             ultimoEstadoRef.current = tokensState;
-            console.log(`[HistoricoTokens] Capturada ação: ${descricao}`);
         }
     }, [isMaster, tokensState, pushTokensHistory]);
 
@@ -212,10 +211,10 @@ export function useHistoricoTokens({
         capturarAcaoDiscreta(`Bloqueio alterado: ${bloqueado ? 'bloqueado' : 'desbloqueado'}`);
     }, [emitirTokenLockChanged, capturarAcaoDiscreta]);
 
-    const emitirTokenInvertedComHistorico = useCallback((tokenId, invertido, _traceId, _tsClique) => {
+    const emitirTokenInvertedComHistorico = useCallback((tokenId, invertido) => {
         if (typeof tokenId === 'string' && tokenId.startsWith('temp-')) return;
-        emitirTokenInverted(tokenId, invertido, _traceId, _tsClique);
-        capturarAcaoDiscreta(`Inversão alterada: ${invertido ? 'invertido' : 'normal'}`);
+        emitirTokenInverted(tokenId, invertido);
+        capturarAcaoDiscreta(`Inversao alterada: ${invertido ? 'invertido' : 'normal'}`);
     }, [emitirTokenInverted, capturarAcaoDiscreta]);
 
     const emitirTokenZIndexChangedComHistorico = useCallback((tokenId, zIndex) => {

@@ -1,6 +1,5 @@
 // Arquivo: src/pages/sheet/services/modalServices.js
 // Versão: 1.1.0 - ADD: Callback de atualização após upload de imagem
-console.log('[modalServices] Versão 1.1.0 - Callback de atualização de imagem implementado');
 
 import React from 'react';
 import { DiceRollModal, YearZeroDiceModal, StatusBarModal, ChangePictureModal } from '../components';

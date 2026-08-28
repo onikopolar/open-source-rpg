@@ -328,5 +328,5 @@ export function useImageDropPaste({
         return () => {
             document.removeEventListener('paste', handlePaste);
         };
-    }, [isMaster]);  // 🔧 FIX: só depende de isMaster
+    }, [isMaster]);  //  FIX: só depende de isMaster
 }

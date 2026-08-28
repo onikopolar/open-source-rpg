@@ -5,7 +5,6 @@ export default async function handler(req, res) {
     try {
       // Log de versao
       console.log('[YearZero Skill API] Iniciando processamento')
-      console.log('[YearZero Skill API] Versao 1.0.1 - Fix: Modelo yearZeroCharacterSkill')
       
       const { character_id, skill_id, value } = req.body
 

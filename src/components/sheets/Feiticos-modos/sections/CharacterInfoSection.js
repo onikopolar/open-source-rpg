@@ -48,7 +48,7 @@ const CharacterInfoSection = React.memo(({
   console.log(' CharacterInfoSection RENDER - origem:', characterInfo.origem);
   
   const fieldProps = React.useMemo(() => {
-    console.log('🟡 fieldProps RECALCULADO');
+    console.log(' fieldProps RECALCULADO');
     return {
       origem: {
         field: 'origem',

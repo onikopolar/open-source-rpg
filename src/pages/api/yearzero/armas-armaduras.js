@@ -4,7 +4,6 @@
 
 import { prisma } from '../../../lib/prisma';
 
-console.log('[API ArmasArmaduras] Versão 1.0.0 - API inicializada');
 
 // Campos permitidos para atualização
 const CAMPOS_PERMITIDOS = [

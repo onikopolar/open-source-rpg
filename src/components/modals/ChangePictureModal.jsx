@@ -1,6 +1,5 @@
 // Arquivo: src/components/modals/ChangePictureModal.jsx
 // Versão: 6.2.1 - FIX: Removido fundo branco do preview, ajustes visuais menores
-console.log('[ChangePictureModal] Versão 6.2.1 - FIX: Fundo branco removido, ajustes de layout');
 
 import React, { useEffect, useState, useCallback } from 'react';
 import { withStyles } from '@mui/styles';

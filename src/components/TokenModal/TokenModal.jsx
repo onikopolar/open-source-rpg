@@ -49,17 +49,17 @@ async function renomearTokenUtil(idToken, novoNome, setBibliotecaTokens) {
         const data = await response.json();
         console.log('[renomearTokenUtil] Resposta do servidor - status:', response.status, 'body:', JSON.stringify(data));
         if (!response.ok) {
-            console.error('[renomearTokenUtil] ❌ Servidor retornou erro:', data);
+            console.error('[renomearTokenUtil]  Servidor retornou erro:', data);
         } else {
-            console.log('[renomearTokenUtil] ✅ Token renomeado no servidor. parentId retornado:', data.parentId);
+            console.log('[renomearTokenUtil]  Token renomeado no servidor. parentId retornado:', data.parentId);
         }
     } catch (e) {
-        console.error('[renomearTokenUtil] ❌ Erro de rede:', e.message);
+        console.error('[renomearTokenUtil]  Erro de rede:', e.message);
     }
 }
 
 function TokenModal(props) {
-    console.log('[TokenModal] 🟢 COMPONENTE MONTADO, open=', props.open);
+    console.log('[TokenModal]  COMPONENTE MONTADO, open=', props.open);
     const [open, setOpen] = useState(props.open || false);
     const [isDragging, setIsDragging] = useState(false);
     const modalRef = useRef(null);
@@ -235,7 +235,7 @@ function TokenModal(props) {
                     if (res.ok) pastasSalvas = await res.json();
                 } catch (e) { /* ignora */ }
 
-                // 🔒 DEDUP GLOBAL: remove duplicatas por ID (mantem primeira ocorrencia)
+                //  DEDUP GLOBAL: remove duplicatas por ID (mantem primeira ocorrencia)
                 const todosItens = [...tokensServidor, ...pastasSalvas];
                 const seenIds = new Set();
                 const deduped = todosItens.filter(item => {
@@ -256,7 +256,7 @@ function TokenModal(props) {
     // Persiste pastas no banco (via API) - COM DEDUP
     useEffect(() => {
         const pastas = bibliotecaTokens.filter(item => item.tipo === 'pasta');
-        // 🔒 Dedup pastas antes de persistir
+        //  Dedup pastas antes de persistir
         const seenPastaIds = new Set();
         const pastasDeduped = pastas.filter(p => {
             if (seenPastaIds.has(p.id)) return false;
@@ -403,10 +403,10 @@ function TokenModal(props) {
     const _salvar = (idState, nomeState, setId, setNome, onRename) => () => {
         console.log('[_salvar] Salvando renomeação - idState:', idState, 'nomeState:', nomeState, 'nomeState.trim():', nomeState?.trim());
         if (idState && nomeState?.trim()) {
-            console.log('[_salvar] ✅ Vai chamar onRename');
+            console.log('[_salvar]  Vai chamar onRename');
             onRename(idState, nomeState.trim());
         } else {
-            console.log('[_salvar] ❌ Condição FALHOU - idState ou nomeState.trim() é falsy. Não vai renomear!');
+            console.log('[_salvar]  Condição FALHOU - idState ou nomeState.trim() é falsy. Não vai renomear!');
         }
         setId(null); setNome("");
     };

@@ -1,6 +1,5 @@
 // Arquivo: src/pages/sheet/services/yearZeroHandlers.js
 // Versão 1.12.1 - FIX: Correção definitiva do endpoint duplicado
-console.log('[YearZero Handlers] Versão 1.12.1 - FIX: Endpoint duplicado corrigido');
 
 import { api } from '../utils';
 

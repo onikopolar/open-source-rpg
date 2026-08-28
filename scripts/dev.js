@@ -15,7 +15,9 @@ const path = require('path');
 const os = require('os');
 
 const TUNNEL_PORT = 3000;
+const SOCKET_PORT = parseInt(process.env.SOCKET_PORT || '3001', 10);
 const SERVER_SCRIPT = path.join(__dirname, '..', 'src', 'server.js');
+const SOCKET_SERVER_SCRIPT = path.join(__dirname, '..', 'src', 'socket-server.js');
 const DOMAIN = 'open-source-rpg.oniko.org';
 const DEFAULT_TUNNEL_NAME = 'Brasil RD Oficial';
 
@@ -122,7 +124,7 @@ function isTunnelRunning() {
 // ─── Processos ───────────────────────────────────────────────────
 
 function startServer() {
-  console.log('[dev]  Iniciando servidor na porta', TUNNEL_PORT, '...');
+  console.log('[dev]  Iniciando Next.js na porta', TUNNEL_PORT, '...');
   const server = spawn('node', [SERVER_SCRIPT], {
     stdio: 'inherit',
     env: { ...process.env },
@@ -130,12 +132,31 @@ function startServer() {
   children.push(server);
 
   server.on('error', (err) => {
-    console.error('[dev] Erro ao iniciar servidor:', err.message);
+    console.error('[dev] Erro ao iniciar servidor Next.js:', err.message);
     cleanup();
   });
 
   server.on('exit', (code) => {
-    console.log(`[dev] Servidor encerrado (code ${code})`);
+    console.log(`[dev] Servidor Next.js encerrado (code ${code})`);
+    cleanup();
+  });
+}
+
+function startSocketServer() {
+  console.log('[dev]  Iniciando Socket.io na porta', SOCKET_PORT, '...');
+  const socketServer = spawn('node', [SOCKET_SERVER_SCRIPT], {
+    stdio: 'inherit',
+    env: { ...process.env, SOCKET_PORT: String(SOCKET_PORT) },
+  });
+  children.push(socketServer);
+
+  socketServer.on('error', (err) => {
+    console.error('[dev] Erro ao iniciar Socket server:', err.message);
+    cleanup();
+  });
+
+  socketServer.on('exit', (code) => {
+    console.log(`[dev] Socket server encerrado (code ${code})`);
     cleanup();
   });
 }
@@ -157,9 +178,14 @@ function startTunnel(tunnelName, token) {
   console.log(`[dev]  Acesse: https://${DOMAIN}`);
 
   const tunnel = spawn('cloudflared', args, {
-    stdio: 'inherit',
+    stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env },
   });
+  // Redireciona logs do cloudflared para arquivo (evita poluir o terminal)
+  const fs = require('fs');
+  const logStream = fs.createWriteStream(path.join(__dirname, '..', '.cloudflared.log'), { flags: 'a' });
+  tunnel.stdout.pipe(logStream);
+  tunnel.stderr.pipe(logStream);
   children.push(tunnel);
 
   tunnel.on('error', (err) => {
@@ -211,14 +237,10 @@ if (tunnelToken) {
 
 console.log('[dev] Verificando Cloudflare Tunnel...');
 
-if (isTunnelRunning()) {
-  console.log('[dev]  Tunnel já está ativo. Pulando inicialização.');
+// Sempre inicia o tunel e servidores — cloudflared gerencia replicas
+console.log('[dev]  Iniciando tunel + servidores...');
+startTunnel(tunnelName, tunnelToken);
+setTimeout(() => {
+  startSocketServer();
   startServer();
-} else {
-  console.log('[dev]  Tunnel não ativo. Iniciando túnel + servidor...');
-  startTunnel(tunnelName, tunnelToken);
-  // Espera o túnel estabelecer conexão antes de subir o servidor
-  setTimeout(() => {
-    startServer();
-  }, 2000);
-}
+}, 2000);

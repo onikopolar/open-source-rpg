@@ -4,7 +4,6 @@ export default async function handler(req, res) {
   if (req.method === 'POST') {
     try {
       console.log('[YearZero Setup] Iniciando setup do sistema Year Zero')
-      console.log('[YearZero Setup] Versão 1.0.1 - Fix: Correção dos nomes dos modelos Prisma')
       
       const { character_id } = req.body
 

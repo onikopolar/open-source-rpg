@@ -41,7 +41,6 @@ const ClassicSheet = ({
       : charAttr.value;
     
     const result = value === 0 || value === '0' || value === '' ? '' : String(value);
-    console.log(`[DEBUG] ClassicSheet getAttributeValue - ${charAttr.attribute.name}: ${result}`);
     
     return result;
   }, [attributeValues]);
@@ -58,7 +57,6 @@ const ClassicSheet = ({
       : charSkill.value;
     
     const result = value === 0 || value === '0' || value === '' ? '' : String(value);
-    console.log(`[DEBUG] ClassicSheet getSkillValue - ${charSkill.skill.name}: ${result}`);
     
     return result;
   }, [skillValues]);
@@ -67,7 +65,6 @@ const ClassicSheet = ({
     const allowedKeys = ['Backspace', 'Delete', 'Tab', 'Escape', 'Enter', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
     if (allowedKeys.includes(event.key)) return;
     if (!/[0-9]/.test(event.key)) {
-      console.log(`[DEBUG] ClassicSheet validateNumericInput - Tecla bloqueada: ${event.key}`);
       event.preventDefault();
     }
   }, []);
@@ -83,7 +80,6 @@ const ClassicSheet = ({
     const error = errors[`attribute-${attributeId}`];
     const attributeValue = getAttributeValue(charAttr);
 
-    console.log(`[DEBUG] ClassicSheet renderAttribute - Renderizando ${charAttr.attribute.name}:`, {
       attributeId,
       isLoading,
       hasError: !!error,
@@ -115,7 +111,6 @@ const ClassicSheet = ({
             variant="outlined" 
             size="small"
             onClick={() => {
-              console.log(`[DEBUG] ClassicSheet renderAttribute - Clicou em rolar atributo ${charAttr.attribute.name}`);
               attributeDiceModal.appear({
                 characterId: character.id,
                 characterName: character.name,
@@ -142,7 +137,6 @@ const ClassicSheet = ({
               inputMode: 'numeric'
             }}
             onBlur={() => {
-              console.log(`[DEBUG] ClassicSheet renderAttribute - Salvando atributo ${charAttr.attribute.name}`);
               saveAttributeValue(attributeId);
             }}
             onChange={(event) => onAttributeChange(attributeId, event.target.value)}
@@ -165,7 +159,6 @@ const ClassicSheet = ({
     const error = errors[`skill-${skillId}`];
     const skillValue = getSkillValue(charSkill);
 
-    console.log(`[DEBUG] ClassicSheet renderSkill - Renderizando ${charSkill.skill.name}:`, {
       skillId,
       isLoading,
       hasError: !!error,
@@ -197,7 +190,6 @@ const ClassicSheet = ({
             variant="outlined" 
             size="small"
             onClick={() => {
-              console.log(`[DEBUG] ClassicSheet renderSkill - Clicou em rolar habilidade ${charSkill.skill.name}`);
               diceRollModal.appear({
                 characterId: character.id,
                 characterName: character.name,
@@ -224,7 +216,6 @@ const ClassicSheet = ({
               inputMode: 'numeric'
             }}
             onBlur={() => {
-              console.log(`[DEBUG] ClassicSheet renderSkill - Salvando habilidade ${charSkill.skill.name}`);
               saveSkillValue(skillId);
             }}
             onChange={(event) => onSkillChange(skillId, event.target.value)}
@@ -247,7 +238,6 @@ const ClassicSheet = ({
         <StatusBar
           character={character}
           onStatusBarClick={() => {
-            console.log('[DEBUG] ClassicSheet - Clicou na status bar');
             statusBarModal.appear({
               characterId: character.id,
               characterName: character.name,

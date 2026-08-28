@@ -523,6 +523,11 @@ export function useMouseTabletop({
                     return;
                 }
 
+                // Inicio do arrasto (primeiro frame)
+                if (!dragStartEmitidoRef.current && !isNevoa) {
+                    dragStartEmitidoRef.current = true;
+                }
+
                 teveMovimentoRef.current = true;
 
                 if (!movimentoIniciadoRef.current && !isNevoa) {
@@ -554,7 +559,6 @@ export function useMouseTabletop({
                         ultimoEmitRef.current = agora;
 
                         if (itemInfo.isGroupDrag && uiState.tokensSelecionados.length > 1) {
-                            // Batch: 1 evento com todas as posições do grupo
                             const posicoes = [];
                             uiState.tokensSelecionados.forEach((idx) => {
                                 const token = novosTokens[idx];

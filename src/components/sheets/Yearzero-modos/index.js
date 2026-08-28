@@ -43,7 +43,6 @@ import { experienceHistoryStyles } from './ExperienceHistoryTracker';
 import { personalMetaTalentsStyles } from './PersonalMetaTalents';
 import { armasArmaduraStyles } from './ArmasArmadura';
 
-console.log('[Yearzero-modos/index] Versão 1.4.0 - Adicionei ConditionsConsumablesTracker para gerenciamento completo de lesões, condições e consumíveis');
 
 // Exportar todos os componentes e estilos
 export {

@@ -1,6 +1,5 @@
 // Arquivo: src/components/sheets/Yearzero-modos/ArmasArmadura.jsx
 // Versão: 3.5.2 - FIX: Removida coluna 'Ação' desnecessária
-console.log('[ArmasArmadura] Versao 3.5.2 - FIX: Removida coluna Acao desnecessaria');
 
 import React, { useState } from 'react';
 import {

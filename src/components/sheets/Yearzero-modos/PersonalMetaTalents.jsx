@@ -1,6 +1,5 @@
 // Arquivo: PersonalMetaTalents.jsx
 // Versão: 5.3.0 - FEAT: Ícones adicionados mantendo layout original
-console.log('[PersonalMetaTalents] Versão 5.3.0 - FEAT: Ícones adicionados para melhorar visualização');
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
@@ -94,7 +93,6 @@ function PersonalMetaTalents({ character, onSave, readOnly = false }) {
   // Exibe logs da versão apenas uma vez
   useEffect(() => {
     if (!logsExibidosRef.current.versao) {
-      console.log('[PersonalMetaTalents] Versão 5.3.0 - Ícones adicionados mantendo layout');
       logsExibidosRef.current.versao = true;
     }
   }, []);

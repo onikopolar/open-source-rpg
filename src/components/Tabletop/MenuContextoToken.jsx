@@ -142,63 +142,25 @@ export const MenuContextoToken = React.forwardRef(({
             return;
         }
 
-        // ⏱️ TRACING: ID único pra rastrear esse clique até o outro cliente
-        const _traceId = `inv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-        const _t0 = performance.now();
-
         const token = tokensLocal.find((t) => t.id === tokenId);
         const novoEstado = token ? !token.invertido : false;
 
-        console.log(
-            `%c[⏱️ INVERT] %ctraceId=${_traceId} %cetapa=CLIQUE %cts=0ms %ctokenId=${tokenId} invertido=${novoEstado}`,
-            'font-weight:bold;color:#ff9800', 'color:#4fc3f7', 'color:#ff9800', 'color:#888', 'color:#aaa'
-        );
-
-        //  CORREÇÃO: Atualiza localmente primeiro (otimista)
+        // Atualiza localmente primeiro (otimista)
         if (setTokensLocal) {
             setTokensLocal(prev => prev.map(t => 
                 t.id === tokenId ? { ...t, invertido: novoEstado } : t
             ));
         }
-        console.log(
-            `%c[⏱️ INVERT] %ctraceId=${_traceId} %cetapa=LOCAL-STATE %cts=+${(performance.now() - _t0).toFixed(1)}ms`,
-            'font-weight:bold;color:#ff9800', 'color:#4fc3f7', 'color:#66bb6a', 'color:#888'
-        );
 
-        // ⚡ CORREÇÃO: Emite socket IMEDIATAMENTE (antes do HTTP).
-        // O HTTP (atualizarToken) pode levar 500-800ms, mas o socket
-        // chega nos outros jogadores em <30ms. O HTTP roda em background
-        // e só reverte o estado local se falhar.
+        // Emite socket IMEDIATAMENTE (antes do HTTP).
+        // O HTTP roda em background e so reverte o estado local se falhar.
         if (socket?.connected) {
-            const _tAntesEmit = performance.now();
-            const _transport = socket.io?.engine?.transport?.name || '?';
-            const _socketId = socket.id?.slice(0, 8) || '?';
-            console.log(
-                `%c[⏱️ INVERT] %ctraceId=${_traceId} %cetapa=SOCKET-EMIT %cts=+${(_tAntesEmit - _t0).toFixed(1)}ms %ctransport=${_transport} %csocketId=${_socketId}`,
-                'font-weight:bold;color:#ff9800', 'color:#4fc3f7', 'color:#ab47bc', 'color:#888', 'color:#888', 'color:#888'
-            );
-            emitirTokenInverted(tokenId, novoEstado, _traceId, _t0);
-        } else {
-            console.log(
-                `%c[⏱️ INVERT] %ctraceId=${_traceId} %cetapa=SOCKET-PULADO %cmotivo=socket-desconectado %cconnected=${socket?.connected} %cid=${socket?.id?.slice(0, 8) || 'null'}`,
-                'font-weight:bold;color:#ff9800', 'color:#4fc3f7', 'color:#f44336', 'color:#f44336', 'color:#888', 'color:#888'
-            );
+            emitirTokenInverted(tokenId, novoEstado);
         }
 
-        // HTTP em background — não bloqueia o socket
-        console.log(
-            `%c[⏱️ INVERT] %ctraceId=${_traceId} %cetapa=HTTP-INICIO %cts=+${(performance.now() - _t0).toFixed(1)}ms`,
-            'font-weight:bold;color:#ff9800', 'color:#4fc3f7', 'color:#42a5f5', 'color:#888'
-        );
-        const _tHttpStart = performance.now();
-
+        // HTTP em background — nao bloqueia o socket
         atualizarToken(tokenId, { invertido: novoEstado })
             .then(() => {
-                const _tHttpEnd = performance.now();
-                console.log(
-                    `%c[⏱️ INVERT] %ctraceId=${_traceId} %cetapa=HTTP-FIM %cts=+${(_tHttpEnd - _t0).toFixed(1)}ms %chttpDurou=${(_tHttpEnd - _tHttpStart).toFixed(1)}ms`,
-                    'font-weight:bold;color:#ff9800', 'color:#4fc3f7', 'color:#42a5f5', 'color:#888', 'color:#888'
-                );
                 despacharUI({
                     type: 'SET_FEEDBACK',
                     payload: {
@@ -209,13 +171,12 @@ export const MenuContextoToken = React.forwardRef(({
             })
             .catch((err) => {
                 console.error('[MenuContextoToken] Erro ao inverter token:', err);
-                // ⚡ Reverte a mudança local E notifica os outros jogadores
+                // Reverte a mudanca local E notifica os outros jogadores
                 if (setTokensLocal) {
                     setTokensLocal(prev => prev.map(t => 
                         t.id === tokenId ? { ...t, invertido: !novoEstado } : t
                     ));
                 }
-                // Notifica reversão para outros jogadores
                 if (socket?.connected) {
                     emitirTokenInverted(tokenId, !novoEstado);
                 }

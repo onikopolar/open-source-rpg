@@ -10,7 +10,6 @@ export default function FichaAbaInferior({ sheetId, characterName }) {
     const [aberto, setAberto] = useState(false);
 
     useEffect(() => {
-        console.log('[FichaAbaInferior] Renderizando - aberto:', aberto, 'sheetId:', sheetId);
     }, [aberto, sheetId]);
 
     return (

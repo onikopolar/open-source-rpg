@@ -51,7 +51,6 @@ console.error = (...args) => {
 };
 
 // Versionamento Semântico: 3.8.0 - FIX: Adicionado priority em imagem do logo para LCP
-console.log('[FeiticeirosSheet] Versão 3.8.0 - Adicionado priority em imagem do logo para LCP');
 
 const mainStyles = (theme) => {
   const originalStyles = styles(theme);
@@ -195,7 +194,6 @@ function FeiticeirosSheet({
   errors = {}
 }) {
   console.log('[FeiticeirosSheet] Iniciando com character ID:', character?.id);
-  console.log('[FeiticeirosSheet] Versão 3.8.0 - Callbacks estáveis via refs e priority no logo');
 
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));

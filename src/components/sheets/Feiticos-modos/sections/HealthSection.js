@@ -5,7 +5,6 @@ import { Box, Typography, Grid } from '@mui/material';
 import HealthBar from '../components/HealthBar';
 
 // Versionamento Semântico: 1.1.1 - Layout horizontal com 3 barras lado a lado
-console.log('[HealthSection] Versão 1.1.1 - Layout horizontal com 3 barras lado a lado');
 
 const styles = {
   healthSection: {

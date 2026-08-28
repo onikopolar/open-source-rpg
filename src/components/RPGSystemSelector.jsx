@@ -12,7 +12,6 @@ import SheetSelector from './sheets/SheetSelector';
 // Sistema de versionamento: FIX - Corrige problema de primeira visita
 // Antes: Usuário via sistema clássico na primeira vez
 // Agora: Usuário sempre vê seletor na primeira visita
-console.log('[RPGSystemSelector] Versão 1.0.1 - Fix: Primeira visita corrigida');
 
 export const RPGSystemSelector = ({ 
   isSelectorExpanded,

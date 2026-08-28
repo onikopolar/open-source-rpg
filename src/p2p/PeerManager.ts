@@ -157,7 +157,7 @@ export class PeerManager {
       const state = pc.iceConnectionState;
       p2pLog.debug('PEER', `ICE state [${peerId.slice(0, 8)}]: ${state}`);
       if (state === 'connected' || state === 'completed') {
-        p2pLog.info('PEER', `✅ Conectado a ${peerId.slice(0, 8)}`);
+        p2pLog.info('PEER', ` Conectado a ${peerId.slice(0, 8)}`);
         this.callbacks.onPeerConnected(peerId);
       } else if (state === 'failed' || state === 'disconnected') {
         p2pLog.warn('PEER', `Desconectado de ${peerId.slice(0, 8)} (${state})`);

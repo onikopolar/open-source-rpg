@@ -1,6 +1,5 @@
 // Arquivo: src/pages/api/uploads/character-image.js
 // Versão: 2.0.0 - MAJOR: Conversão para base64 e salvamento direto no banco
-console.log('[API Upload] Versão 2.0.0 - MAJOR: Conversão para base64 e salvamento direto no banco');
 
 import multer from 'multer';
 import { prisma } from '../../../../database';

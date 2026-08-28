@@ -4,7 +4,6 @@
 
 import { prisma } from '../../../lib/prisma';
 
-console.log('[API Equipment] Versão 1.0.1 - API corrigida para valores null');
 
 export default async function handler(req, res) {
   // PUT - Atualizar equipamentos do personagem

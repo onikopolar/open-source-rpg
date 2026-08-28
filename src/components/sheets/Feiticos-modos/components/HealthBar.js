@@ -21,7 +21,6 @@ import {
 } from '@mui/icons-material';
 
 // Versionamento Semântico: 2.1.1 - Correção de grid para layout horizontal mobile
-console.log('[HealthBar] Versão 2.1.1 - Correção de grid para layout horizontal mobile');
 
 // Configurações centralizadas para cada tipo de barra
 const HEALTH_BAR_CONFIGS = {

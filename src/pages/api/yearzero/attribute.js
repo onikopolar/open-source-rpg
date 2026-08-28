@@ -4,7 +4,6 @@ export default async function handler(req, res) {
   if (req.method === 'PUT') {
     try {
       console.log('[YearZero Attribute API] Iniciando processamento')
-      console.log('[YearZero Attribute API] Versao 1.0.2 - Fix: Validacao do valor 0')
       
       const { character_id, attribute_id, value } = req.body
 

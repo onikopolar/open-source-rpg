@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.js",
+    "dev:local": "concurrently -n \"next,socket\" -c \"cyan,green\" \"node src/server.js\" \"node src/socket-server.js\"",
     "dev:cloudflare": "cloudflared tunnel run",
     "build": "prisma generate && prisma migrate deploy && npm run check && next build",
     "build:dev": "prisma generate && prisma db push && npm run check && next build",
@@ -38,6 +39,7 @@
     "express": "^4.17.1",
     "formidable": "^3.5.4",
     "formik": "^2.2.9",
+    "http-proxy": "^1.18.1",
     "js-queue": "^2.0.2",
     "multer": "^2.0.2",
     "next": "^14.2.35",

@@ -37,12 +37,12 @@ export const p2pLog = {
   warn(prefix: string, msg: string, data?: unknown) {
     if (!shouldLog('warn')) return;
     const d = data !== undefined ? ` ${JSON.stringify(data)}` : '';
-    console.warn(`[${timestamp()}] [P2P:${prefix}] ⚠ ${msg}${d}`);
+    console.warn(`[${timestamp()}] [P2P:${prefix}]  ${msg}${d}`);
   },
 
   error(prefix: string, msg: string, data?: unknown) {
     if (!shouldLog('error')) return;
     const d = data !== undefined ? ` ${JSON.stringify(data)}` : '';
-    console.error(`[${timestamp()}] [P2P:${prefix}] ❌ ${msg}${d}`);
+    console.error(`[${timestamp()}] [P2P:${prefix}]  ${msg}${d}`);
   },
 };

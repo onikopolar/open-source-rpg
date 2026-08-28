@@ -11,7 +11,6 @@ const useIsClient = () => {
 };
 
 export const useCharacterSheet = (rawCharacter, refreshData) => {
-  console.log('[useCharacterSheet] Versão 3.3.1 - Força inicialização quando rawCharacter chega');
 
   const initialCharacterRef = useRef(rawCharacter);
   const [character, setCharacter] = useState(null);

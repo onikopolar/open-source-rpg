@@ -10,7 +10,7 @@ export default async function handler(req, res) {
         },
         orderBy: { zIndex: 'asc' }
       });
-      
+
       return res.status(200).json(tokens);
     } catch (error) {
       console.error('[API Tabletop/tokens] GET - Erro:', error.message);
@@ -30,27 +30,51 @@ export default async function handler(req, res) {
       // parentId='__direct__' -> self-reference para satisfazer a FK
       const ehTokenDireto = parentId === '__direct__';
       // Token de biblioteca: parentId ausente/null -> vai pra biblioteca
-      const ehTokenBiblioteca = !parentId || parentId === null;
+      let ehTokenBiblioteca = false;
+      if (parentId === undefined || parentId === null) {
+        ehTokenBiblioteca = true;
+      }
 
       // --- ANTI-DUPLICATA: token de biblioteca ---
-      // Se ja existe um token com mesmo tokenId e parentId=null, faz UPDATE em vez de CREATE
       if (ehTokenBiblioteca && tokenId) {
         const existente = await prisma.tabletopToken.findFirst({
           where: { tokenId, parentId: null }
         });
 
         if (existente) {
+          // Prepara os dados para update, usando os valores existentes como fallback
+          const dadosUpdate = {
+            nome: nome,
+            imageUrl: imageUrl,
+            imageBase64: imageBase64,
+            mimeType: mimeType,
+            larguraOriginal: larguraOriginal,
+            alturaOriginal: alturaOriginal,
+            updatedAt: new Date()
+          };
+          // Se os campos não vieram preenchidos, mantém o que já existia
+          if (!dadosUpdate.nome) {
+            dadosUpdate.nome = existente.nome;
+          }
+          if (!dadosUpdate.imageUrl) {
+            dadosUpdate.imageUrl = existente.imageUrl;
+          }
+          if (!dadosUpdate.imageBase64) {
+            dadosUpdate.imageBase64 = existente.imageBase64;
+          }
+          if (!dadosUpdate.mimeType) {
+            dadosUpdate.mimeType = existente.mimeType;
+          }
+          if (!dadosUpdate.larguraOriginal) {
+            dadosUpdate.larguraOriginal = existente.larguraOriginal;
+          }
+          if (!dadosUpdate.alturaOriginal) {
+            dadosUpdate.alturaOriginal = existente.alturaOriginal;
+          }
+
           const updated = await prisma.tabletopToken.update({
             where: { id: existente.id },
-            data: {
-              nome: nome || existente.nome,
-              imageUrl: imageUrl || existente.imageUrl,
-              imageBase64: imageBase64 || existente.imageBase64,
-              mimeType: mimeType || existente.mimeType,
-              larguraOriginal: larguraOriginal || existente.larguraOriginal,
-              alturaOriginal: alturaOriginal || existente.alturaOriginal,
-              updatedAt: new Date()
-            }
+            data: dadosUpdate
           });
           console.log(`[API] Token biblioteca atualizado (anti-duplicata): ${tokenId} -> ${existente.id}`);
           return res.status(200).json(updated);
@@ -58,85 +82,108 @@ export default async function handler(req, res) {
       }
       // --- FIM ANTI-DUPLICATA ---
 
-      const parentIdFinal = ehTokenDireto ? null : (parentId || null);
+      // Determina parentIdFinal
+      let parentIdFinal = null;
+      if (ehTokenDireto) {
+        parentIdFinal = null;
+      } else {
+        if (parentId !== undefined && parentId !== null) {
+          parentIdFinal = parentId;
+        } else {
+          parentIdFinal = null;
+        }
+      }
 
+      // Calcula o próximo zIndex
       const maxZIndexToken = await prisma.tabletopToken.findFirst({
         orderBy: { zIndex: 'desc' }
       });
-      const novoZIndex = (maxZIndexToken?.zIndex || 0) + 1;
+      let novoZIndex = 1;
+      if (maxZIndexToken) {
+        if (maxZIndexToken.zIndex !== undefined && maxZIndexToken.zIndex !== null) {
+          novoZIndex = maxZIndexToken.zIndex + 1;
+        }
+      }
 
-      // Token direto (colado/arrastado do SO): cria DUAS entradas —
-      // uma na biblioteca (parentId=null) e uma instância no tabletop.
-      // Assim o token aparece nos dois lugares.
+      // Token direto (colado/arrastado do SO): cria DUAS entradas
       if (ehTokenDireto) {
-        // 1. Entrada na biblioteca (parentId=null) — aparece no sidebar
+        // 1. Entrada na biblioteca (parentId=null)
         const tokenBiblio = await prisma.tabletopToken.create({
           data: {
             tokenId: `${tokenId}-biblio`,
-            nome: nome || null,
+            nome: nome ? nome : null,
             x: 0,
             y: 0,
             escala: 1,
-            larguraOriginal: larguraOriginal || 50,
-            alturaOriginal: alturaOriginal || 50,
+            larguraOriginal: larguraOriginal ? larguraOriginal : 50,
+            alturaOriginal: alturaOriginal ? alturaOriginal : 50,
             invertido: false,
             oculto: false,
             bloqueado: false,
             zIndex: 0,
-            imageUrl: imageUrl || null,
-            imageBase64: imageBase64 || null,
-            mimeType: mimeType || null,
+            imageUrl: imageUrl ? imageUrl : null,
+            imageBase64: imageBase64 ? imageBase64 : null,
+            mimeType: mimeType ? mimeType : null,
             parentId: null,
           }
         });
-        console.log(`[API POST] ✅ Biblioteca criada: id=${tokenBiblio.id} tokenId=${tokenBiblio.tokenId} nome="${tokenBiblio.nome}" parentId=${tokenBiblio.parentId}`);
+        console.log(`[API POST]  Biblioteca criada: id=${tokenBiblio.id} tokenId=${tokenBiblio.tokenId} nome="${tokenBiblio.nome}" parentId=${tokenBiblio.parentId}`);
 
-        // 2. Instância no tabletop (parentId=biblio.id) — aparece no mapa
+        // 2. Instância no tabletop (parentId=biblio.id)
+        // Constrói o objeto data sem spread condicional
+        const dadosInstancia = {
+          tokenId: tokenId,
+          nome: nome ? nome : null,
+          x: x,
+          y: y,
+          escala: escala ? escala : 1,
+          larguraOriginal: larguraOriginal ? larguraOriginal : 50,
+          alturaOriginal: alturaOriginal ? alturaOriginal : 50,
+          invertido: invertido ? invertido : false,
+          oculto: oculto ? oculto : false,
+          bloqueado: bloqueado ? bloqueado : false,
+          zIndex: novoZIndex,
+          imageUrl: imageUrl ? imageUrl : null,
+          imageBase64: imageBase64 ? imageBase64 : null,
+          mimeType: mimeType ? mimeType : null,
+          parentId: tokenBiblio.id,
+        };
+        if (rotacao !== undefined) {
+          dadosInstancia.rotacao = Number(rotacao);
+        }
+
         const tokenInstancia = await prisma.tabletopToken.create({
-          data: {
-            tokenId,
-            nome: nome || null,
-            x,
-            y,
-            escala: escala || 1,
-            larguraOriginal: larguraOriginal || 50,
-            alturaOriginal: alturaOriginal || 50,
-            invertido: invertido || false,
-            oculto: oculto || false,
-            bloqueado: bloqueado || false,
-            ...(rotacao !== undefined && { rotacao: Number(rotacao) }),
-            zIndex: novoZIndex,
-            imageUrl: imageUrl || null,
-            imageBase64: imageBase64 || null,
-            mimeType: mimeType || null,
-            parentId: tokenBiblio.id,
-          }
+          data: dadosInstancia
         });
-        console.log(`[API POST] ✅ Instância criada: id=${tokenInstancia.id} tokenId=${tokenInstancia.tokenId} nome="${tokenInstancia.nome}" parentId=${tokenInstancia.parentId}`);
+        console.log(`[API POST]  Instância criada: id=${tokenInstancia.id} tokenId=${tokenInstancia.tokenId} nome="${tokenInstancia.nome}" parentId=${tokenInstancia.parentId}`);
 
         return res.status(201).json(tokenInstancia);
       }
 
       // Token de biblioteca (arrastado da sidebar) ou normal
+      const dadosToken = {
+        tokenId: tokenId,
+        nome: nome ? nome : null,
+        x: x,
+        y: y,
+        escala: escala ? escala : 1,
+        larguraOriginal: larguraOriginal ? larguraOriginal : 50,
+        alturaOriginal: alturaOriginal ? alturaOriginal : 50,
+        invertido: invertido ? invertido : false,
+        oculto: oculto ? oculto : false,
+        bloqueado: bloqueado ? bloqueado : false,
+        zIndex: novoZIndex,
+        imageUrl: imageUrl ? imageUrl : null,
+        imageBase64: imageBase64 ? imageBase64 : null,
+        mimeType: mimeType ? mimeType : null,
+        parentId: parentIdFinal
+      };
+      if (rotacao !== undefined) {
+        dadosToken.rotacao = Number(rotacao);
+      }
+
       const token = await prisma.tabletopToken.create({
-        data: {
-          tokenId,
-          nome: nome || null,
-          x,
-          y,
-          escala: escala || 1,
-          larguraOriginal: larguraOriginal || 50,
-          alturaOriginal: alturaOriginal || 50,
-          invertido: invertido || false,
-          oculto: oculto || false,
-          bloqueado: bloqueado || false,
-          ...(rotacao !== undefined && { rotacao: Number(rotacao) }),
-          zIndex: novoZIndex,
-          imageUrl: imageUrl || null,
-          imageBase64: imageBase64 || null,
-          mimeType: mimeType || null,
-          parentId: parentIdFinal
-        }
+        data: dadosToken
       });
 
       return res.status(201).json(token);

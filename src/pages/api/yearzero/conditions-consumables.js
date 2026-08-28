@@ -3,7 +3,6 @@
 
 import { prisma } from '../../../lib/prisma';
 
-console.log('[API ConditionsConsumables] Versão 1.1.0 - FIX: Correção de valores e logging');
 
 export default async function handler(req, res) {
   console.log(`[API ConditionsConsumables] ${req.method} recebido para:`, req.body || req.query);

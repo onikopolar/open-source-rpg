@@ -1,6 +1,5 @@
 // Arquivo: src/pages/sheet/YearZeroSheet.jsx
 // Versão: 5.15.0 - REFACTOR: Layout mobile extraído para MobileYearzero.jsx
-console.log('[YearZeroSheet] Versão 5.15.0 - REFACTOR: Layout mobile extraído para MobileYearzero.jsx');
 
 import React, { useMemo, useCallback, useRef, useEffect } from 'react';
 import { withStyles } from '@mui/styles';

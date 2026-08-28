@@ -34,7 +34,6 @@ export function useNuvemFOV({
     }, [onRenderCallback]);
 
         const dispararRender = useCallback(() => {
-        console.log('[NuvemFOV] dispararRender chamado, callback existe?', !!onRenderCallbackRef.current);
         if (onRenderCallbackRef.current) onRenderCallbackRef.current();
     }, []);
 
@@ -133,7 +132,6 @@ export function useNuvemFOV({
     useEffect(() => {
         if (!socket) return;
 
-        console.log('[NuvemFOV] Entrando na sala do tabletop:', tabletopId);
 
         const joinRoom = () => {
             socket.emit('tabletop:join', { tabletopId });
@@ -161,7 +159,6 @@ export function useNuvemFOV({
     useEffect(() => {
         if (!socket) return;
 
-        console.log('[NuvemFOV] Registrando ouvintes de socket para névoa');
 
         const handleNevoaCreated = (data) => {
             console.log('[NuvemFOV] nevoaCreated recebido:', data);

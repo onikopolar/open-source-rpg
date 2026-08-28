@@ -74,7 +74,6 @@ const EquipmentNotepad = ({
   // Exibe logs da versão apenas uma vez
   useEffect(() => {
     if (!logsExibidosRef.current.versao) {
-      console.log('[EquipmentNotepad] Versão 2.3.0 - Logs otimizados');
       console.log('FIX: Console.log exibido apenas uma vez ao carregar');
       console.log('FIX: Nenhum log durante digitação');
       console.log('FIX: Salvamento permanece apenas no onBlur');
