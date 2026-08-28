@@ -71,12 +71,26 @@ export default async function handler(req, res) {
         return res.status(404).json({ error: 'Token não encontrado' });
       }
 
-      // Só deleta o arquivo se for token de biblioteca (parentId=null).
-      // Instâncias compartilham o arquivo com o token original.
-      if (token.imageUrl && token.parentId === null) {
-        const filePath = path.join(process.cwd(), 'public', token.imageUrl);
-        if (fs.existsSync(filePath)) {
-          fs.unlinkSync(filePath);
+      // Verifica se a imagem do token ainda é referenciada por outros tokens
+      // antes de remover o arquivo físico. Isso evita que instâncias órfãs
+      // apontem para um arquivo inexistente (404).
+      if (token.imageUrl) {
+        const outrosTokens = await prisma.tabletopToken.findMany({
+          where: {
+            imageUrl: token.imageUrl,
+            id: { not: id }
+          }
+        });
+
+        const aindaReferenciado = outrosTokens.length > 0;
+
+        if (!aindaReferenciado) {
+          const filePath = path.join(process.cwd(), 'public', token.imageUrl);
+          if (fs.existsSync(filePath)) {
+            fs.unlinkSync(filePath);
+          }
+        } else {
+          console.log(`[API DELETE] Arquivo ${token.imageUrl} mantido pois ainda é referenciado por ${outrosTokens.length} token(s).`);
         }
       }
 

@@ -62,9 +62,18 @@ export default async function handler(req, res) {
       const caminhoAntigo = file.filepath;
       const caminhoNovo = path.join(uploadDir, nomeArquivo);
 
+      console.log('[API Upload] file.filepath (temporário):', file.filepath);
+      console.log('[API Upload] file.originalFilename:', file.originalFilename);
+      console.log('[API Upload] Caminho antigo:', caminhoAntigo);
+      console.log('[API Upload] Caminho novo:', caminhoNovo);
+
       fs.renameSync(caminhoAntigo, caminhoNovo);
       
       const url = `/uploads/tokens/${nomeArquivo}`;
+
+      console.log('[API Upload] Nome do arquivo salvo:', nomeArquivo);
+      console.log('[API Upload] URL retornada:', url);
+      console.log('[API Upload] Existe no disco?', fs.existsSync(caminhoNovo));
       
       return res.status(200).json({ url, nome: nomeArquivo });
     });

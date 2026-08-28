@@ -198,10 +198,29 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     const contextRef = useRef<CanvasRenderingContext2D | null>(null);
     const renderCallbackRef = useRef<(() => void) | null>(null);
     const uiStateRef = useRef<EstadoUI>(estadoUI);
+    const containerSizeRef = useRef({ width: 0, height: 0 }); // <-- ADICIONADO
 
     useEffect(() => {
         uiStateRef.current = estadoUI;
     }, [estadoUI]);
+
+    // ResizeObserver para monitorar tamanho do container
+    useEffect(() => {
+        if (!isClient) return; // espera até o container existir
+        const el = containerRef.current;
+        if (!el) return;
+
+        const updateSize = () => {
+            const rect = el.getBoundingClientRect();
+            containerSizeRef.current = { width: rect.width, height: rect.height };
+        };
+
+        updateSize();
+        const observer = new ResizeObserver(updateSize);
+        observer.observe(el);
+
+        return () => observer.disconnect();
+    }, [isClient]); // <-- agora depende de isClient
 
     const {
         tokensHistorico,
@@ -261,12 +280,12 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             if (!containerRef.current) {
                 return { x: novaX, y: novaY };
             }
-            const rect = containerRef.current.getBoundingClientRect();
+            const { width, height } = containerSizeRef.current; // <-- usa ref
             const mundoLarguraZoom = WORLD_WIDTH * zoomAtual;
             const mundoAlturaZoom = WORLD_HEIGHT * zoomAtual;
-            const minX = rect.width - mundoLarguraZoom;
+            const minX = width - mundoLarguraZoom;
             const maxX = 0;
-            const minY = rect.height - mundoAlturaZoom;
+            const minY = height - mundoAlturaZoom;
             const maxY = 0;
             const xLimitado = clamp(novaX, minX, maxX);
             const yLimitado = clamp(novaY, minY, maxY);
@@ -385,7 +404,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
                     return t;
                 })
             );
-            atualizarToken(id, { rotacao: ang }).catch(() => {});
+            atualizarToken(id, { rotacao: ang }).catch(() => { });
             if (socket && socket.connected) {
                 emitirTokenMovedComHistorico(id, { rotacao: ang });
             }
@@ -716,15 +735,12 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
 
     const renderizarTudo = useCallback(() => {
         const canvas = canvasRef.current;
-        const container = containerRef.current;
-        if (!canvas || !container) return;
+        if (!canvas) return;
 
         interpolacao.tick(performance.now());
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const rect = container.getBoundingClientRect();
-        const widthCSS = rect.width;
-        const heightCSS = rect.height;
+        const { width: widthCSS, height: heightCSS } = containerSizeRef.current;
 
         if (canvas.width !== widthCSS * dpr || canvas.height !== heightCSS * dpr) {
             canvas.width = widthCSS * dpr;
@@ -1102,9 +1118,9 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     const canvasElement = React.createElement(CanvasDesenho, { canvasRef: canvasRef });
 
     const gridContainerChildren = [
-        barraLateralContent,
-        canvasElement,
-        RotateButton
+        barraLateralContent ? React.cloneElement(barraLateralContent as React.ReactElement, { key: 'barra-lateral' }) : null,
+        canvasElement ? React.cloneElement(canvasElement as React.ReactElement, { key: 'canvas-desenho' }) : null,
+        RotateButton ? React.cloneElement(RotateButton as React.ReactElement, { key: 'botao-rotacao' }) : null,
     ].filter(Boolean);
 
     const gridContainerProps = {
