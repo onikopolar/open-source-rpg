@@ -1,5 +1,6 @@
 // Arquivo: HealthStressTracker.jsx
-// Versão: 2.3.2 - REFACTOR: Correção de layout Mobile x Desktop, padding interno
+// Versão: 2.4.0 - FIX: Tamanhos responsivos em mobile (compacta título, botões, paddings)
+
 import React, { useState, useEffect, useCallback, memo } from 'react';
 import PropTypes from 'prop-types';
 import { Box, Typography } from '@mui/material';
@@ -8,7 +9,6 @@ import {
   Psychology as StressIcon,
 } from '@mui/icons-material';
 
-// Paleta de cores (fallback, caso o tema MUI não seja usado diretamente)
 const DEFAULT_PALETTE = {
   atributo: '#ff6b35',
   habilidade: '#1976d2',
@@ -19,10 +19,6 @@ const DEFAULT_PALETTE = {
   fundo_input: 'rgba(25, 30, 40, 0.9)'
 };
 
-/**
- * Converte qualquer entrada em um array de 10 booleanos normalizado.
- * Preenche com false se o array for inválido, menor que 10, ou nulo.
- */
 const normalizeSquares = (input) => {
   const arr = Array.isArray(input) ? input : [];
   const normalized = Array(10).fill(false);
@@ -34,19 +30,13 @@ const normalizeSquares = (input) => {
 
 /**
  * Subcomponente individual para rastreador de Vida ou Estresse.
- * Evita duplicação de lógica e JSX.
  */
-const Tracker = memo(({ label, icon, type, squares, onUpdate }) => {
+const Tracker = memo(({ label, icon, type, squares, onUpdate, isMobile }) => {
   const activeColor = type === 'health' ? '#4caf50' : '#ff6b35';
   const IconComponent = icon;
 
   const getActiveCount = (squares) => squares.filter(s => s).length;
 
-  /**
-   * Lógica de clique:
-   * - Se o quadrado clicado está ativo, desativa ele e todos à direita.
-   * - Se está inativo, ativa ele e todos à esquerda.
-   */
   const handleSquareClick = (index) => {
     if (!onUpdate) return;
     const newSquares = [...squares];
@@ -63,25 +53,30 @@ const Tracker = memo(({ label, icon, type, squares, onUpdate }) => {
     onUpdate(newSquares);
   };
 
+  // Tamanhos responsivos
+  const squareSize = isMobile ? 16 : 20;
+  const squareFontSize = isMobile ? '0.55rem' : '0.65rem';
+  const gridGap = isMobile ? '2px' : '4px';
+  const gridPadding = isMobile ? 0 : '0 4px';
+
   return (
     <Box display="flex" flexDirection="column" alignItems="center" width="100%">
-      {/* Cabeçalho com ícone e contagem */}
-      <Box display="flex" alignItems="center" mb={1} justifyContent="center" gap={0.5}>
-        <IconComponent sx={{ fontSize: '0.8rem', color: activeColor }} />
+      <Box display="flex" alignItems="center" mb={isMobile ? 0.5 : 1} justifyContent="center" gap={0.5}>
+        <IconComponent sx={{ fontSize: isMobile ? '0.7rem' : '0.8rem', color: activeColor }} />
         <Typography
           sx={{
             fontWeight: 700,
             textTransform: 'uppercase',
-            letterSpacing: '0.8px',
+            letterSpacing: isMobile ? '0.4px' : '0.8px',
             color: activeColor,
-            fontSize: '0.75rem',
+            fontSize: isMobile ? '0.65rem' : '0.75rem',
           }}
         >
           {label}
         </Typography>
         <Typography
           sx={{
-            fontSize: '0.65rem',
+            fontSize: isMobile ? '0.6rem' : '0.65rem',
             fontWeight: 700,
             color: 'rgba(255, 255, 255, 0.6)',
             ml: 0.5,
@@ -91,15 +86,14 @@ const Tracker = memo(({ label, icon, type, squares, onUpdate }) => {
         </Typography>
       </Box>
 
-      {/* Grade de quadrados numerados - CORREÇÃO DE PADDING INTERNO */}
       <Box
         display="grid"
         gridTemplateColumns="repeat(5, 1fr)"
         gridTemplateRows="repeat(2, 1fr)"
-        gap="4px"
+        gap={gridGap}
         justifyContent="center"
         width="100%"
-        padding="0 4px" 
+        padding={gridPadding}
       >
         {squares.map((isActive, index) => {
           const squareNumber = index + 1;
@@ -107,8 +101,8 @@ const Tracker = memo(({ label, icon, type, squares, onUpdate }) => {
             <Box key={index} display="flex" flexDirection="column" alignItems="center">
               <Box
                 sx={{
-                  width: 20,
-                  height: 20,
+                  width: squareSize,
+                  height: squareSize,
                   border: `1.5px solid ${isActive ? activeColor : 'rgba(255, 255, 255, 0.2)'}`,
                   borderRadius: '1px',
                   display: 'flex',
@@ -127,7 +121,7 @@ const Tracker = memo(({ label, icon, type, squares, onUpdate }) => {
                   sx={{
                     color: isActive ? '#fff' : 'rgba(255, 255, 255, 0.5)',
                     fontWeight: isActive ? 800 : 500,
-                    fontSize: '0.65rem',
+                    fontSize: squareFontSize,
                   }}
                 >
                   {squareNumber}
@@ -147,18 +141,15 @@ Tracker.propTypes = {
   type: PropTypes.oneOf(['health', 'stress']).isRequired,
   squares: PropTypes.arrayOf(PropTypes.bool).isRequired,
   onUpdate: PropTypes.func,
+  isMobile: PropTypes.bool,
 };
 
-/**
- * Componente principal HealthStressTracker
- * Exibe dois rastreadores lado a lado ou empilhados, dependendo do dispositivo.
- */
 const HealthStressTracker = memo(({
   healthSquares = [],
   stressSquares = [],
   onHealthUpdate,
   onStressUpdate,
-  isMobile = false // <--- Agora aceita a prop para controle de layout
+  isMobile = false
 }) => {
   const [localHealthSquares, setLocalHealthSquares] = useState(() =>
     normalizeSquares(healthSquares)
@@ -167,7 +158,6 @@ const HealthStressTracker = memo(({
     normalizeSquares(stressSquares)
   );
 
-  // Sincroniza com props externas sempre que mudarem
   useEffect(() => {
     setLocalHealthSquares(normalizeSquares(healthSquares));
   }, [healthSquares]);
@@ -176,7 +166,6 @@ const HealthStressTracker = memo(({
     setLocalStressSquares(normalizeSquares(stressSquares));
   }, [stressSquares]);
 
-  // Callbacks estáveis para atualização
   const handleHealthUpdate = useCallback((newSquares) => {
     setLocalHealthSquares(newSquares);
     onHealthUpdate?.(newSquares);
@@ -198,7 +187,7 @@ const HealthStressTracker = memo(({
     >
       <Box
         sx={{
-          p: 1.5,
+          p: isMobile ? 0.75 : 1.5,
           backgroundColor: DEFAULT_PALETTE.fundo,
           border: `1px solid ${DEFAULT_PALETTE.borda}`,
           borderRadius: '1px',
@@ -216,15 +205,15 @@ const HealthStressTracker = memo(({
           },
         }}
       >
-        {/* Cabeçalho */}
-        <Box sx={{ textAlign: 'center', mb: 1.5 }}>
+        {/* Cabeçalho — compacto em mobile */}
+        <Box sx={{ textAlign: 'center', mb: isMobile ? 0.75 : 1.5 }}>
           <Typography
             sx={{
               fontWeight: 800,
-              letterSpacing: '1px',
+              letterSpacing: isMobile ? '0.4px' : '1px',
               textTransform: 'uppercase',
               color: DEFAULT_PALETTE.texto,
-              fontSize: '0.9rem',
+              fontSize: isMobile ? '0.7rem' : '0.9rem',
               borderBottom: `1px solid ${DEFAULT_PALETTE.atributo}`,
               display: 'inline-block',
               pb: 0.3,
@@ -234,15 +223,13 @@ const HealthStressTracker = memo(({
           </Typography>
         </Box>
 
-        {/* Container com flexbox responsivo (Correção de layout PC x Mobile) */}
         <Box
           display="flex"
           flexDirection={isMobile ? 'column' : 'row'}
-          gap={isMobile ? 2 : 1.5}
+          gap={isMobile ? 1 : 1.5}
           alignItems={isMobile ? 'center' : 'flex-start'}
           width="100%"
         >
-          {/* Track 1: Vida */}
           <Box flex={isMobile ? '0 0 auto' : 1} minWidth={0} width={isMobile ? '100%' : 'auto'}>
             <Tracker
               label="Vida"
@@ -250,10 +237,10 @@ const HealthStressTracker = memo(({
               type="health"
               squares={localHealthSquares}
               onUpdate={handleHealthUpdate}
+              isMobile={isMobile}
             />
           </Box>
 
-          {/* Separador vertical - Condicional (Só aparece no Desktop) */}
           {!isMobile && (
             <Box
               sx={{
@@ -265,7 +252,6 @@ const HealthStressTracker = memo(({
             />
           )}
 
-          {/* Track 2: Estresse */}
           <Box flex={isMobile ? '0 0 auto' : 1} minWidth={0} width={isMobile ? '100%' : 'auto'}>
             <Tracker
               label="Estresse"
@@ -273,6 +259,7 @@ const HealthStressTracker = memo(({
               type="stress"
               squares={localStressSquares}
               onUpdate={handleStressUpdate}
+              isMobile={isMobile}
             />
           </Box>
         </Box>
@@ -286,7 +273,7 @@ HealthStressTracker.propTypes = {
   stressSquares: PropTypes.arrayOf(PropTypes.bool),
   onHealthUpdate: PropTypes.func,
   onStressUpdate: PropTypes.func,
-  isMobile: PropTypes.bool, // <--- Adicionado ao PropTypes
+  isMobile: PropTypes.bool,
 };
 
 export default HealthStressTracker;

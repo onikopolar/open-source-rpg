@@ -24,8 +24,13 @@ const LAYOUT = {
   // ---- Escalas gerais (use 1 para tamanho original) ----
   PERSONAL_META_SCALE: 0.85,
   TRACKER_SCALE: 0.85,
-  DIAMOND_SCALE: 0.5,
-  ATTRIBUTES_SCALE: 0.5,
+  // Atributos + DiamondWeb reduzidos de 0.5 → 0.42 para caber em viewports de 360px.
+  // Cálculo: (180px esq + 410px container + 200px dir) × 0.42 = ~332px,
+  // cabe no útil de 344px (360px viewport − 2×8px padding).
+  // Se algum offset de skill (skillLeftMiddle, skillRightMiddle, etc.) for
+  // aumentado em AttributeDesignStyles, reavaliar.
+  DIAMOND_SCALE: 0.42,
+  ATTRIBUTES_SCALE: 0.42,
   EQUIPMENT_SCALE: 0.9,
   ARMAS_SCALE: 0.9,
 

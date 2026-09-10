@@ -111,13 +111,40 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         deletarToken,
     } = useTabletopTokens();
 
-    const [tokensLocal, setTokensLocal] = useState<Token[]>([]);
-    const tokensLocalRef = useRef<Token[]>(tokensLocal);
+    // Ref sempre atualizado de forma síncrona — o setState agenda o render, mas a ref
+    // já reflete o próximo valor imediatamente. Isso evita closures estagnadas em
+    // hooks que leem tokensState de useCallback (ex: useHistoricoTokens).
+    const tokensLocalRef = useRef<Token[]>([]);
+    const [tokensLocal, setTokensLocalState] = useState<Token[]>([]);
     const dbInitializedRef = useRef<boolean>(false);
 
-    useEffect(() => {
-        tokensLocalRef.current = tokensLocal;
-    }, [tokensLocal]);
+    const setTokensLocal = useCallback<React.Dispatch<React.SetStateAction<Token[]>>>((updater) => {
+        const prev = tokensLocalRef.current;
+        const next = typeof updater === 'function'
+            ? (updater as (p: Token[]) => Token[])(prev)
+            : updater;
+        tokensLocalRef.current = next;
+        setTokensLocalState(next);
+    }, []);
+
+    // Aplica patch parcial em um token por id (ou tokenId) — cobre tokens otimistas
+    // que ainda podem ter o id temporário em tokenId.
+    const patchTokenLocal = useCallback((id: string, patch: Partial<Token>) => {
+        setTokensLocal(prev => prev.map(t =>
+            (t.id === id || t.tokenId === id) ? { ...t, ...patch } : t
+        ));
+    }, [setTokensLocal]);
+
+    const adicionarTokenLocal = useCallback((token: Token) => {
+        setTokensLocal(prev => [...prev, token]);
+    }, [setTokensLocal]);
+
+    const emitirSeOnline = useCallback((fn: (() => void) | undefined) => {
+        if (socket?.connected && fn) {
+            console.log('[TabletopGrid] emitindo via socket');
+            fn();
+        }
+    }, [socket]);
 
     useEffect(() => {
         if (tokens.length > 0 && !dbInitializedRef.current) {
@@ -141,16 +168,8 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         socket,
         tabletopId,
         onTokenImageReceived: useCallback((tokenId: string, imageUrl: string) => {
-            setTokensLocal((prev: Token[]) =>
-                prev.map((t: Token) => {
-                    const matches = t.id === tokenId || t.tokenId === tokenId;
-                    if (matches) {
-                        return { ...t, imageUrl, imageBase64: null };
-                    }
-                    return t;
-                })
-            );
-        }, []),
+            patchTokenLocal(tokenId, { imageUrl, imageBase64: null });
+        }, [patchTokenLocal]),
     });
 
     const {
@@ -245,6 +264,8 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         socket,
         tabletopId,
         tokensState: tokensLocal,
+        tokensRef: tokensLocalRef,
+        despacharUI,
         setTokensDirect: setTokensLocal,
         atualizarToken,
         emitirTokenMoved,
@@ -261,12 +282,12 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     const salvarToken = useCallback(
         (tokenId: string, dados: any) => {
             atualizarTokenComHistorico(tokenId, dados);
-            if (socket && socket.connected) {
+            emitirSeOnline(() => {
                 emitirTokenMovedComHistorico(tokenId, dados);
                 emitirDragEnd(tokenId);
-            }
+            });
         },
-        [atualizarTokenComHistorico, emitirTokenMovedComHistorico, emitirDragEnd, socket]
+        [atualizarTokenComHistorico, emitirSeOnline, emitirTokenMovedComHistorico, emitirDragEnd]
     );
 
     const { processarRedimensionamento, resizeStartStateRef, redimensionandoRef: redimensionandoRefHook, finalizarRedimensionamento } = useRedimensionamentoToken({
@@ -397,18 +418,10 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         tokensInfo,
         arrastando: !!estadoUI.tokenSendoArrastado,
         onGirar: (id: string, ang: number) => {
-            setTokensLocal((prev: Token[]) =>
-                prev.map((t: Token) => {
-                    if (t.id === id) {
-                        return { ...t, rotacao: ang };
-                    }
-                    return t;
-                })
-            );
+            console.log('[TabletopGrid] onGirar', { id, ang });
+            patchTokenLocal(id, { rotacao: ang });
             atualizarToken(id, { rotacao: ang }).catch(() => { });
-            if (socket && socket.connected) {
-                emitirTokenMovedComHistorico(id, { rotacao: ang });
-            }
+            emitirSeOnline(() => emitirTokenMovedComHistorico(id, { rotacao: ang }));
         },
         containerRef,
     });
@@ -549,7 +562,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         emitirTokenCreated: emitirTokenCreatedComHistorico,
         socket,
         onTokenCreated: (tokenCriado: Token) => {
-            setTokensLocal((prev: Token[]) => [...prev, tokenCriado]);
+            adicionarTokenLocal(tokenCriado);
         },
         onTokenImageReady: (tokenId: string, imageSource: string) => {
             p2p.shareTokenImage(tokenId, imageSource);
@@ -564,7 +577,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         emitirTokenCreated: emitirTokenCreatedComHistorico,
         socket,
         onTokenCreated: (tokenOtimista: Token) => {
-            setTokensLocal((prev: Token[]) => [...prev, tokenOtimista]);
+            adicionarTokenLocal(tokenOtimista);
         },
         onTokenConfirmed: (tempId: string, tokenReal: Token | null) => {
             setTokensLocal((prev: Token[]) => {
@@ -860,26 +873,17 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
 
             const novoZIndex = getMaxZIndex(tokensLocal) + 1;
 
-            setTokensLocal((prev: Token[]) =>
-                prev.map((t: Token) => {
-                    if (t.id === tokenId) {
-                        return { ...t, zIndex: novoZIndex };
-                    }
-                    return t;
-                })
-            );
+            patchTokenLocal(tokenId, { zIndex: novoZIndex });
 
             atualizarTokenComHistorico(tokenId, { zIndex: novoZIndex })
                 .then(() => {
-                    if (socket && socket.connected) {
-                        emitirTokenZIndexChangedComHistorico(tokenId, novoZIndex);
-                    }
+                    emitirSeOnline(() => emitirTokenZIndexChangedComHistorico(tokenId, novoZIndex));
                 })
                 .catch((err: any) => {
                     console.error('[TabletopGrid] Erro ao atualizar token:', err);
                 });
         },
-        [tokensLocal, setTokensLocal, atualizarTokenComHistorico, socket, emitirTokenZIndexChangedComHistorico]
+        [tokensLocal, patchTokenLocal, atualizarTokenComHistorico, emitirSeOnline, emitirTokenZIndexChangedComHistorico]
     );
 
     const commonProps = useMemo(() => {
@@ -1065,7 +1069,6 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         if (!container) return;
 
         container.addEventListener('wheel', handleWheel as unknown as EventListener, { passive: false });
-        container.addEventListener('contextmenu', (e: Event) => e.preventDefault());
 
         if (isMobile) {
             container.addEventListener('touchstart', handleMouseDown as EventListener, { passive: false });
@@ -1080,7 +1083,6 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
 
         return () => {
             container.removeEventListener('wheel', handleWheel as unknown as EventListener);
-            container.removeEventListener('contextmenu', (e: Event) => e.preventDefault());
 
             if (isMobile) {
                 container.removeEventListener('touchstart', handleMouseDown as EventListener);

@@ -173,7 +173,7 @@ const CharacterInfoForm = ({
                 gap: 2,
                 flexWrap: 'wrap'
               }}>
-                <Box sx={{ flex: 1 }}>
+                <Box sx={{ flex: '1 1 auto', minWidth: 0 }}>
                   {dirty && !isSubmitting && (
                     <Alert severity="info" sx={{ maxWidth: 300 }}>
                       Há alterações não salvas
@@ -187,7 +187,14 @@ const CharacterInfoForm = ({
                   )}
                 </Box>
 
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                <Box sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 2,
+                  flexWrap: 'wrap',
+                  width: { xs: '100%', sm: 'auto' },
+                  flexShrink: 0
+                }}>
                   {isSubmitting && (
                     <Loader size={30} />
                   )}
@@ -200,7 +207,11 @@ const CharacterInfoForm = ({
                       window.location.href = `/Tabletop?sheetId=${character.id}`;
                     }}
                     size="large"
-                    sx={{ minWidth: 160 }}
+                    sx={{
+                      minWidth: { xs: 0, sm: 180 },
+                      whiteSpace: 'nowrap',
+                      flex: { xs: '1 1 100%', sm: '0 0 auto' }
+                    }}
                   >
                     Modo Tabletop
                   </Button>
@@ -210,7 +221,11 @@ const CharacterInfoForm = ({
                     type="submit"
                     disabled={isSubmitting || !dirty || !isValid}
                     size="large"
-                    sx={{ minWidth: 160 }}
+                    sx={{
+                      minWidth: { xs: 0, sm: 180 },
+                      whiteSpace: 'nowrap',
+                      flex: { xs: '1 1 100%', sm: '0 0 auto' }
+                    }}
                   >
                     {isSubmitting ? 'Salvando...' : 'Salvar Alterações'}
                   </Button>

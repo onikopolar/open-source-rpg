@@ -9,6 +9,8 @@ interface HistoricoTokensProps {
   socket: any;
   tabletopId: string;
   tokensState: Token[];
+  tokensRef: { current: Token[] };
+  despacharUI: (action: any) => void;
   setTokensDirect: (tokens: Token[]) => void;
   atualizarToken: (tokenId: string, dados: any) => Promise<any>;
   emitirTokenMoved: (tokenId: string, dados: any) => void;
@@ -25,6 +27,8 @@ export function useHistoricoTokens({
   socket,
   tabletopId,
   tokensState,
+  tokensRef,
+  despacharUI,
   setTokensDirect,
   atualizarToken,
   emitirTokenMoved,
@@ -68,6 +72,15 @@ export function useHistoricoTokens({
     ultimoEstadoRef.current = novoTokens;
   }, [setTokensDirect]);
 
+  // Os mapas visibilidadeTokens/tokensBloqueados no estadoUI são fontes paralelas
+  // de verdade usadas por computeScreenInfo e isTokenBlocked. Restaurar só o array
+  // de tokens no undo/redo não basta — precisamos reconstruir os mapas a partir
+  // do snapshot restaurado, senão o canvas continua lendo o estado antigo.
+  const sincronizarMapasUI = useCallback((tokens: Token[]) => {
+    despacharUI({ type: 'SYNC_BLOQUEADOS_FROM_TOKENS', payload: tokens });
+    despacharUI({ type: 'SYNC_VISIBILIDADE_FROM_TOKENS', payload: tokens });
+  }, [despacharUI]);
+
   const sincronizarMudancasComSocket = useCallback((estadoAnterior: Token[], estadoNovo: Token[]) => {
     if (!socket?.connected || !isMaster) return;
 
@@ -107,78 +120,81 @@ export function useHistoricoTokens({
       emitirTokenVisibilityChanged, emitirTokenLockChanged, emitirTokenInverted, emitirTokenZIndexChanged]);
 
   const handleUndo = useCallback(() => {
-      console.log("[DEBUG] handleUndo chamado");
+    console.log("[DEBUG] handleUndo chamado");
     if (!isMaster || !canUndoTokens) return null;
 
     const estadoAnterior = undoTokens();
-      console.log('[DEBUG] handleUndo, estadoAnterior length:', estadoAnterior?.length, 'tokensState length:', tokensState.length);
+    console.log('[DEBUG] handleUndo, estadoAnterior length:', estadoAnterior?.length, 'tokensRef length:', tokensRef.current.length);
     if (estadoAnterior) {
-      const estadoAtual = tokensState;
+      const estadoAtual = tokensRef.current;
       ignorarProximoPushRef.current = true;
       emOperacaoRef.current = true;
 
       aplicarEstadoLocal(estadoAnterior);
-
+      sincronizarMapasUI(estadoAnterior);
       sincronizarMudancasComSocket(estadoAtual, estadoAnterior);
 
       return estadoAnterior;
     }
     return null;
-  }, [isMaster, canUndoTokens, undoTokens, aplicarEstadoLocal, tokensState, sincronizarMudancasComSocket]);
+  }, [isMaster, canUndoTokens, undoTokens, aplicarEstadoLocal, sincronizarMapasUI, tokensRef, sincronizarMudancasComSocket]);
 
   const handleRedo = useCallback(() => {
     if (!isMaster || !canRedoTokens) return null;
 
     const proximoEstado = redoTokens();
     if (proximoEstado) {
-      const estadoAtual = tokensState;
+      const estadoAtual = tokensRef.current;
       ignorarProximoPushRef.current = true;
       emOperacaoRef.current = true;
 
       aplicarEstadoLocal(proximoEstado);
-
+      sincronizarMapasUI(proximoEstado);
       sincronizarMudancasComSocket(estadoAtual, proximoEstado);
 
       return proximoEstado;
     }
     return null;
-  }, [isMaster, canRedoTokens, redoTokens, aplicarEstadoLocal, tokensState, sincronizarMudancasComSocket]);
+  }, [isMaster, canRedoTokens, redoTokens, aplicarEstadoLocal, sincronizarMapasUI, tokensRef, sincronizarMudancasComSocket]);
 
   const iniciarCapturaArrasto = useCallback(() => {
-      console.log("[DEBUG] iniciarCapturaArrasto tokensState.length:", tokensState.length, "ultimoEstadoRef:", ultimoEstadoRef.current.length);
+    const estadoAtual = tokensRef.current;
+    console.log("[DEBUG] iniciarCapturaArrasto tokensRef.length:", estadoAtual.length, "ultimoEstadoRef:", ultimoEstadoRef.current.length);
     if (!isMaster) return;
     emCapturaArrastoRef.current = true;
-    estadoInicialArrastoRef.current = [...tokensState];
+    estadoInicialArrastoRef.current = [...estadoAtual];
 
-    if (JSON.stringify(tokensState) !== JSON.stringify(ultimoEstadoRef.current)) {
-      console.log('[DEBUG] pushTokensHistory, tokensState length:', tokensState.length);
-      pushTokensHistory(tokensState);
-      ultimoEstadoRef.current = tokensState;
+    if (JSON.stringify(estadoAtual) !== JSON.stringify(ultimoEstadoRef.current)) {
+      console.log('[DEBUG] pushTokensHistory, tokensRef length:', estadoAtual.length);
+      pushTokensHistory(estadoAtual);
+      ultimoEstadoRef.current = estadoAtual;
     }
-  }, [isMaster, tokensState, pushTokensHistory]);
+  }, [isMaster, tokensRef, pushTokensHistory]);
 
   const finalizarCapturaArrasto = useCallback(() => {
-      console.log("[DEBUG] finalizarCapturaArrasto tokensState.length:", tokensState.length, "estadoInicialArrastoRef:", estadoInicialArrastoRef.current?.length);
+    const estadoAtual = tokensRef.current;
+    console.log("[DEBUG] finalizarCapturaArrasto tokensRef.length:", estadoAtual.length, "estadoInicialArrastoRef:", estadoInicialArrastoRef.current?.length);
     emCapturaArrastoRef.current = false;
     if (!isMaster || !estadoInicialArrastoRef.current) return;
 
-    if (JSON.stringify(tokensState) !== JSON.stringify(estadoInicialArrastoRef.current)) {
-      pushTokensHistory(tokensState);
-      ultimoEstadoRef.current = tokensState;
+    if (JSON.stringify(estadoAtual) !== JSON.stringify(estadoInicialArrastoRef.current)) {
+      pushTokensHistory(estadoAtual);
+      ultimoEstadoRef.current = estadoAtual;
     }
 
     estadoInicialArrastoRef.current = null;
-  }, [isMaster, tokensState, pushTokensHistory]);
+  }, [isMaster, tokensRef, pushTokensHistory]);
 
   const capturarAcaoDiscreta = useCallback((descricao = 'Ação') => {
-      console.log("[DEBUG] capturarAcaoDiscreta:", descricao);
+    const estadoAtual = tokensRef.current;
+    console.log("[DEBUG] capturarAcaoDiscreta:", descricao, 'tokensRef.length:', estadoAtual.length);
     if (!isMaster || emCapturaArrastoRef.current) return;
 
-    if (JSON.stringify(tokensState) !== JSON.stringify(ultimoEstadoRef.current)) {
-      pushTokensHistory(tokensState);
-      ultimoEstadoRef.current = tokensState;
+    if (JSON.stringify(estadoAtual) !== JSON.stringify(ultimoEstadoRef.current)) {
+      pushTokensHistory(estadoAtual);
+      ultimoEstadoRef.current = estadoAtual;
     }
-  }, [isMaster, tokensState, pushTokensHistory]);
+  }, [isMaster, tokensRef, pushTokensHistory]);
 
   const atualizarTokenComHistorico = useCallback(async (tokenId: string, dados: any) => {
     if (typeof tokenId === 'string' && tokenId.startsWith('temp-')) return null;

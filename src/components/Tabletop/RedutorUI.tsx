@@ -383,6 +383,29 @@ export function uiReducer(state: UIState, action: Action): UIState {
         }
       };
     }
+    // Reconstroi os mapas de visibilidade/bloqueio a partir de um snapshot de tokens.
+    // Usado pelo undo/redo para manter os mapas do estadoUI coerentes com o array
+    // de tokens restaurado (que é a fonte de verdade do histórico).
+    case 'SYNC_BLOQUEADOS_FROM_TOKENS': {
+      const tokens: Token[] = action.payload || [];
+      const tokensBloqueados: { [tokenId: string]: boolean } = {};
+      tokens.forEach((t: Token) => {
+        if (t && t.id) {
+          tokensBloqueados[t.id] = t.bloqueado === true;
+        }
+      });
+      return { ...state, tokensBloqueados };
+    }
+    case 'SYNC_VISIBILIDADE_FROM_TOKENS': {
+      const tokens: Token[] = action.payload || [];
+      const visibilidadeTokens: { [tokenId: string]: boolean } = {};
+      tokens.forEach((t: Token) => {
+        if (t && t.id) {
+          visibilidadeTokens[t.id] = t.oculto === true;
+        }
+      });
+      return { ...state, visibilidadeTokens };
+    }
     case 'OPEN_CONTEXT_MENU': {
       return { ...state, menuContexto: action.payload };
     }

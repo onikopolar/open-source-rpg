@@ -1,3 +1,6 @@
+// Arquivo: ExperienceHistoryTracker.jsx
+// Versão: 1.1.0 - FIX: Tamanhos responsivos em mobile (compacta título, botões, paddings)
+
 import React, { useState, useEffect, memo } from 'react';
 import PropTypes from 'prop-types';
 import { Box, Typography } from '@mui/material';
@@ -17,7 +20,7 @@ const ExperienceHistoryTracker = memo(({
   historySquares = [], 
   onExperienceUpdate,
   onHistoryUpdate,
-  isMobile = false // <-- Recebe a prop para controle de layout
+  isMobile = false
 }) => {
   const [localExperienceSquares, setLocalExperienceSquares] = useState(() => 
     experienceSquares.length === 10 ? experienceSquares : Array(10).fill(false)
@@ -61,6 +64,14 @@ const ExperienceHistoryTracker = memo(({
 
   const getActiveCount = (squares) => squares.filter(s => s).length;
 
+  // Tamanhos responsivos
+  const expSquareSize = isMobile ? 16 : 20;
+  const expSquareFontSize = isMobile ? '0.55rem' : '0.65rem';
+  const histSquareSize = isMobile ? 18 : 24;
+  const histSquareFontSize = isMobile ? '0.6rem' : '0.75rem';
+  const gridGap = isMobile ? '2px' : '4px';
+  const gridPadding = isMobile ? 0 : '0 4px';
+
   const renderExperienceSquares = () => {
     return localExperienceSquares.map((isActive, index) => {
       const squareNumber = index + 1;
@@ -69,8 +80,8 @@ const ExperienceHistoryTracker = memo(({
         <Box key={index} display="flex" flexDirection="column" alignItems="center">
           <Box 
             sx={{
-              width: 20,
-              height: 20,
+              width: expSquareSize,
+              height: expSquareSize,
               border: `1.5px solid ${isActive ? '#639EC2' : 'rgba(255, 255, 255, 0.2)'}`,
               borderRadius: '1px',
               display: 'flex',
@@ -89,7 +100,7 @@ const ExperienceHistoryTracker = memo(({
               sx={{ 
                 color: isActive ? '#fff' : 'rgba(255, 255, 255, 0.5)',
                 fontWeight: isActive ? 800 : 500,
-                fontSize: '0.65rem',
+                fontSize: expSquareFontSize,
               }}
             >
               {squareNumber}
@@ -114,8 +125,8 @@ const ExperienceHistoryTracker = memo(({
         }}>
           <Box 
             sx={{
-              width: 24,
-              height: 24,
+              width: histSquareSize,
+              height: histSquareSize,
               border: `1.5px solid ${isActive ? '#4ECDC4' : 'rgba(255, 255, 255, 0.2)'}`,
               borderRadius: '1px',
               display: 'flex',
@@ -134,7 +145,7 @@ const ExperienceHistoryTracker = memo(({
               sx={{ 
                 color: isActive ? '#fff' : 'rgba(255, 255, 255, 0.5)',
                 fontWeight: isActive ? 800 : 500,
-                fontSize: '0.75rem',
+                fontSize: histSquareFontSize,
               }}
             >
               {squareNumber}
@@ -156,7 +167,7 @@ const ExperienceHistoryTracker = memo(({
     >
       <Box 
         sx={{ 
-          p: 1.5,
+          p: isMobile ? 0.75 : 1.5,
           backgroundColor: PALETA_PRINCIPAL.fundo,
           border: `1px solid ${PALETA_PRINCIPAL.borda}`,
           borderRadius: '1px',
@@ -174,15 +185,15 @@ const ExperienceHistoryTracker = memo(({
           }
         }}
       >
-        {/* Cabeçalho minimalista */}
-        <Box sx={{ textAlign: 'center', mb: 1.5 }}>
+        {/* Cabeçalho */}
+        <Box sx={{ textAlign: 'center', mb: isMobile ? 0.75 : 1.5 }}>
           <Typography 
             sx={{
               fontWeight: 800,
-              letterSpacing: '1px',
+              letterSpacing: isMobile ? '0.4px' : '1px',
               textTransform: 'uppercase',
               color: PALETA_PRINCIPAL.texto,
-              fontSize: '0.9rem',
+              fontSize: isMobile ? '0.7rem' : '0.9rem',
               borderBottom: `1px solid ${PALETA_PRINCIPAL.atributo}`,
               display: 'inline-block',
               pb: 0.3
@@ -195,7 +206,7 @@ const ExperienceHistoryTracker = memo(({
         {/* Experiência - topo */}
         <Box 
           sx={{ 
-            mb: 1.5,
+            mb: isMobile ? 0.75 : 1.5,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center'
@@ -205,7 +216,7 @@ const ExperienceHistoryTracker = memo(({
             sx={{ 
               display: 'flex',
               alignItems: 'center',
-              mb: 1,
+              mb: isMobile ? 0.5 : 1,
               width: '100%',
               justifyContent: 'center',
               gap: 0.5
@@ -223,16 +234,16 @@ const ExperienceHistoryTracker = memo(({
               sx={{ 
                 fontWeight: 700,
                 textTransform: 'uppercase',
-                letterSpacing: '0.8px',
+                letterSpacing: isMobile ? '0.4px' : '0.8px',
                 color: '#639EC2',
-                fontSize: '0.75rem',
+                fontSize: isMobile ? '0.65rem' : '0.75rem',
               }}
             >
               Experiência
             </Typography>
             <Typography 
               sx={{ 
-                fontSize: '0.65rem',
+                fontSize: isMobile ? '0.6rem' : '0.65rem',
                 fontWeight: 700,
                 color: 'rgba(255, 255, 255, 0.6)',
                 ml: 0.5,
@@ -242,17 +253,16 @@ const ExperienceHistoryTracker = memo(({
             </Typography>
           </Box>
           
-          {/* CORREÇÃO: Adicionado padding lateral para os números não colarem na borda */}
           <Box 
             sx={{ 
               display: 'grid',
               gridTemplateColumns: 'repeat(5, 1fr)',
               gridTemplateRows: 'repeat(2, 1fr)',
-              gap: '4px',
+              gap: gridGap,
               justifyContent: 'center',
               alignItems: 'center',
               width: '100%',
-              padding: '0 4px' 
+              padding: gridPadding
             }}
           >
             {renderExperienceSquares()}
@@ -265,7 +275,7 @@ const ExperienceHistoryTracker = memo(({
             height: '1px',
             width: '100%',
             background: 'rgba(255, 255, 255, 0.05)',
-            mb: 1.5
+            mb: isMobile ? 0.75 : 1.5
           }} 
         />
 
@@ -281,7 +291,7 @@ const ExperienceHistoryTracker = memo(({
             sx={{ 
               display: 'flex',
               alignItems: 'center',
-              mb: 1,
+              mb: isMobile ? 0.5 : 1,
               width: '100%',
               justifyContent: 'center',
               gap: 0.5
@@ -299,16 +309,16 @@ const ExperienceHistoryTracker = memo(({
               sx={{ 
                 fontWeight: 700,
                 textTransform: 'uppercase',
-                letterSpacing: '0.8px',
+                letterSpacing: isMobile ? '0.4px' : '0.8px',
                 color: '#4ECDC4',
-                fontSize: '0.75rem',
+                fontSize: isMobile ? '0.65rem' : '0.75rem',
               }}
             >
               História
             </Typography>
             <Typography 
               sx={{ 
-                fontSize: '0.65rem',
+                fontSize: isMobile ? '0.6rem' : '0.65rem',
                 fontWeight: 700,
                 color: 'rgba(255, 255, 255, 0.6)',
                 ml: 0.5,
@@ -318,14 +328,13 @@ const ExperienceHistoryTracker = memo(({
             </Typography>
           </Box>
           
-          {/* CORREÇÃO: Adicionado padding lateral aqui também para alinhamento */}
           <Box 
             sx={{ 
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
               width: '100%',
-              padding: '0 4px'
+              padding: gridPadding
             }}
           >
             {renderHistorySquares()}
@@ -341,7 +350,7 @@ ExperienceHistoryTracker.propTypes = {
   historySquares: PropTypes.arrayOf(PropTypes.bool),
   onExperienceUpdate: PropTypes.func,
   onHistoryUpdate: PropTypes.func,
-  isMobile: PropTypes.bool, // <-- Adicionado aos propTypes
+  isMobile: PropTypes.bool,
 };
 
 export default ExperienceHistoryTracker;

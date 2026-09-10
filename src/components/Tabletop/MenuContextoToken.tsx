@@ -9,11 +9,13 @@ import FlipIcon from '@mui/icons-material/Flip';
 
 type Token = any; // substituir pelo tipo real depois
 
+type FeedbackType = 'success' | 'error' | 'warning' | 'info';
+
 interface MenuContextoTokenProps {
   x: number;
   y: number;
   aberto: boolean;
-  onFechar?: () => void;
+  onFechar: () => void;
   tokenId?: string | null;
   camadaId?: string | null;
   tipo?: string;
@@ -33,7 +35,7 @@ interface MenuContextoTokenProps {
   emitirTokenLockChanged?: (id: string, bloqueado: boolean) => void;
   emitirTokenInverted?: (id: string, invertido: boolean) => void;
   tokensLocal: Token[];
-  setTokensLocal?: React.Dispatch<React.SetStateAction<Token[]>>;
+  setTokensLocal: React.Dispatch<React.SetStateAction<Token[]>>;
 }
 
 export const MenuContextoToken = React.forwardRef<HTMLDivElement, MenuContextoTokenProps>(({
@@ -72,6 +74,19 @@ export const MenuContextoToken = React.forwardRef<HTMLDivElement, MenuContextoTo
   const textoOcultar = estaOculto ? "Mostrar (todos veem)" : "Ocultar (só eu vejo)";
   const textoBloquear = estaBloqueado ? "Desbloquear token" : "Bloquear token";
 
+  const feedback = (message: string, type: FeedbackType = 'success') =>
+    despacharUI({ type: 'SET_FEEDBACK', payload: { message, type } });
+
+  const emitirSeConectado = (fn: ((...args: any[]) => void) | undefined, ...args: any[]) => {
+    if (socket?.connected && fn) fn(...args);
+  };
+
+  const patchTokenLocal = (id: string, patch: Partial<Token>) =>
+    setTokensLocal(prev => prev.map(t => (t.id === id ? { ...t, ...patch } : t)));
+
+  const patchGrupoLocal = (ids: string[], patch: Partial<Token>) =>
+    setTokensLocal(prev => prev.map(t => (ids.includes(t.id) ? { ...t, ...patch } : t)));
+
   const btnStyle: React.CSSProperties = {
     width: '100%', padding: '10px 12px', backgroundColor: 'transparent',
     border: 'none', borderBottom: '1px solid #333', color: '#fff',
@@ -95,39 +110,40 @@ export const MenuContextoToken = React.forwardRef<HTMLDivElement, MenuContextoTo
   };
 
   const handleOcultarGrupo = (ocultar: boolean) => {
-    if (!isMaster || idsDoGrupo.length === 0) { onFechar?.(); return; }
+    if (!isMaster || idsDoGrupo.length === 0) { onFechar(); return; }
     idsDoGrupo.forEach(id => {
       atualizarToken(id, { oculto: ocultar }).then(() => {
         despacharUI({ type: 'SET_TOKEN_VISIBILITY', payload: { tokenId: id, oculto: ocultar } });
-        if (socket?.connected && emitirTokenVisibilityChanged) emitirTokenVisibilityChanged(id, ocultar);
+        emitirSeConectado(emitirTokenVisibilityChanged, id, ocultar);
       }).catch(() => {});
     });
-    despacharUI({ type: 'SET_FEEDBACK', payload: { message: ocultar ? 'Tokens ocultados' : 'Tokens visíveis', type: 'success' } });
-    onFechar?.();
+    patchGrupoLocal(idsDoGrupo, { oculto: ocultar });
+    feedback(ocultar ? 'Tokens ocultados' : 'Tokens visíveis');
+    onFechar();
   };
 
   const handleBloquearGrupo = (bloquear: boolean) => {
-    if (!isMaster || idsDoGrupo.length === 0) { onFechar?.(); return; }
+    if (!isMaster || idsDoGrupo.length === 0) { onFechar(); return; }
     idsDoGrupo.forEach(id => {
       atualizarToken(id, { bloqueado: bloquear }).then(() => {
         despacharUI({ type: 'SET_TOKEN_BLOCK', payload: { tokenId: id, bloqueado: bloquear } });
-        if (socket?.connected && emitirTokenLockChanged) emitirTokenLockChanged(id, bloquear);
+        emitirSeConectado(emitirTokenLockChanged, id, bloquear);
       }).catch(() => {});
     });
-    if (setTokensLocal) {
-      setTokensLocal(prev => prev.map(t => idsDoGrupo.includes(t.id) ? { ...t, bloqueado: bloquear } : t));
-    }
-    despacharUI({ type: 'SET_FEEDBACK', payload: { message: bloquear ? 'Tokens bloqueados' : 'Tokens desbloqueados', type: 'success' } });
-    onFechar?.();
+    patchGrupoLocal(idsDoGrupo, { bloqueado: bloquear });
+    feedback(bloquear ? 'Tokens bloqueados' : 'Tokens desbloqueados');
+    onFechar();
   };
 
   const handleOcultar = () => {
     if (!isMaster || isNevoa) {
-      if (onFechar) onFechar();
+      onFechar();
       return;
     }
 
     const novoEstado = !estaOculto;
+
+    patchTokenLocal(tokenId!, { oculto: novoEstado });
 
     atualizarToken(tokenId!, { oculto: novoEstado })
       .then(() => {
@@ -135,110 +151,65 @@ export const MenuContextoToken = React.forwardRef<HTMLDivElement, MenuContextoTo
           type: 'SET_TOKEN_VISIBILITY',
           payload: { tokenId, oculto: novoEstado },
         });
-        if (socket?.connected && emitirTokenVisibilityChanged) {
-          emitirTokenVisibilityChanged(tokenId!, novoEstado);
-        }
-        despacharUI({
-          type: 'SET_FEEDBACK',
-          payload: {
-            message: novoEstado ? 'Token ocultado' : 'Token visível',
-            type: 'success',
-          },
-        });
+        emitirSeConectado(emitirTokenVisibilityChanged, tokenId!, novoEstado);
+        feedback(novoEstado ? 'Token ocultado' : 'Token visível');
       })
       .catch((err) => {
         console.error('[MenuContextoToken] Erro ao alterar visibilidade:', err);
-        despacharUI({
-          type: 'SET_FEEDBACK',
-          payload: {
-            message: 'Erro ao alterar visibilidade',
-            type: 'error',
-          },
-        });
+        patchTokenLocal(tokenId!, { oculto: !novoEstado });
+        feedback('Erro ao alterar visibilidade', 'error');
       });
 
-    if (onFechar) onFechar();
+    onFechar();
   };
 
   const handleInverter = () => {
     if (isNevoa) {
-      if (onFechar) onFechar();
+      onFechar();
       return;
     }
 
     const token = tokensLocal.find((t) => t.id === tokenId);
     const novoEstado = token ? !token.invertido : false;
 
-    if (setTokensLocal) {
-      setTokensLocal(prev => prev.map(t =>
-        t.id === tokenId ? { ...t, invertido: novoEstado } : t
-      ));
-    }
-
-    if (socket?.connected && emitirTokenInverted) {
-      emitirTokenInverted(tokenId!, novoEstado);
-    }
+    patchTokenLocal(tokenId!, { invertido: novoEstado });
 
     atualizarToken(tokenId!, { invertido: novoEstado })
       .then(() => {
-        despacharUI({
-          type: 'SET_FEEDBACK',
-          payload: {
-            message: novoEstado ? 'Token invertido' : 'Token normal',
-            type: 'success',
-          },
-        });
+        emitirSeConectado(emitirTokenInverted, tokenId!, novoEstado);
+        feedback(novoEstado ? 'Token invertido' : 'Token normal');
       })
       .catch((err) => {
         console.error('[MenuContextoToken] Erro ao inverter token:', err);
-        if (setTokensLocal) {
-          setTokensLocal(prev => prev.map(t =>
-            t.id === tokenId ? { ...t, invertido: !novoEstado } : t
-          ));
-        }
-        if (socket?.connected && emitirTokenInverted) {
-          emitirTokenInverted(tokenId!, !novoEstado);
-        }
-        despacharUI({
-          type: 'SET_FEEDBACK',
-          payload: {
-            message: 'Erro ao inverter token',
-            type: 'error',
-          },
-        });
+        patchTokenLocal(tokenId!, { invertido: !novoEstado });
+        emitirSeConectado(emitirTokenInverted, tokenId!, !novoEstado);
+        feedback('Erro ao inverter token', 'error');
       });
 
-    if (onFechar) onFechar();
+    onFechar();
   };
 
   const handleBloquear = () => {
     if (!isMaster) {
-      if (onFechar) onFechar();
+      onFechar();
       return;
     }
 
     if (isNevoa) {
       const novoEstado = !estaBloqueado;
       despacharUI({ type: 'TOGGLE_CAMADA_LOCK', payload: camadaId });
-      despacharUI({
-        type: 'SET_FEEDBACK',
-        payload: {
-          message: novoEstado ? 'Camada bloqueada' : 'Camada desbloqueada',
-          type: novoEstado ? 'warning' : 'success',
-        },
-      });
-      if (onFechar) onFechar();
+      feedback(
+        novoEstado ? 'Camada bloqueada' : 'Camada desbloqueada',
+        novoEstado ? 'warning' : 'success'
+      );
+      onFechar();
       return;
     }
 
     const token = tokensLocal.find((t) => t.id === tokenId);
     const novoEstado = token ? !token.bloqueado : false;
 
-    if (setTokensLocal) {
-      setTokensLocal(prev => prev.map(t =>
-        t.id === tokenId ? { ...t, bloqueado: novoEstado } : t
-      ));
-    }
+    patchTokenLocal(tokenId!, { bloqueado: novoEstado });
 
     atualizarToken(tokenId!, { bloqueado: novoEstado })
       .then(() => {
@@ -246,80 +217,43 @@ export const MenuContextoToken = React.forwardRef<HTMLDivElement, MenuContextoTo
           type: 'SET_TOKEN_BLOCK',
           payload: { tokenId, bloqueado: novoEstado },
         });
-        if (socket?.connected && emitirTokenLockChanged) {
-          emitirTokenLockChanged(tokenId!, novoEstado);
-        }
-        despacharUI({
-          type: 'SET_FEEDBACK',
-          payload: {
-            message: novoEstado ? 'Token bloqueado' : 'Token desbloqueado',
-            type: novoEstado ? 'warning' : 'success',
-          },
-        });
+        emitirSeConectado(emitirTokenLockChanged, tokenId!, novoEstado);
+        feedback(
+          novoEstado ? 'Token bloqueado' : 'Token desbloqueado',
+          novoEstado ? 'warning' : 'success'
+        );
       })
       .catch((err) => {
         console.error('[MenuContextoToken] Erro ao alterar bloqueio:', err);
-        if (setTokensLocal) {
-          setTokensLocal(prev => prev.map(t =>
-            t.id === tokenId ? { ...t, bloqueado: !novoEstado } : t
-          ));
-        }
-        despacharUI({
-          type: 'SET_FEEDBACK',
-          payload: {
-            message: 'Erro ao alterar bloqueio',
-            type: 'error',
-          },
-        });
+        patchTokenLocal(tokenId!, { bloqueado: !novoEstado });
+        feedback('Erro ao alterar bloqueio', 'error');
       });
 
-    if (onFechar) onFechar();
+    onFechar();
   };
 
   const handleDeletar = () => {
     if (isNevoa) {
       if (nevoa) {
         nevoa.deletarCamada(camadaId);
-        despacharUI({
-          type: 'SET_FEEDBACK',
-          payload: {
-            message: 'Camada deletada',
-            type: 'success',
-          },
-        });
+        feedback('Camada deletada');
       }
-      if (onFechar) onFechar();
+      onFechar();
       return;
     }
 
     deletarToken(tokenId!)
       .then(() => {
-        if (setTokensLocal) {
-          setTokensLocal((prev) => prev.filter((t) => t.id !== tokenId));
-        }
-        if (socket?.connected && emitirTokenDeleted) {
-          emitirTokenDeleted(tokenId!);
-        }
-        despacharUI({
-          type: 'SET_FEEDBACK',
-          payload: {
-            message: 'Token deletado',
-            type: 'success',
-          },
-        });
+        setTokensLocal((prev) => prev.filter((t) => t.id !== tokenId));
+        emitirSeConectado(emitirTokenDeleted, tokenId!);
+        feedback('Token deletado');
       })
       .catch((err) => {
         console.error('[MenuContextoToken] Erro ao deletar token:', err);
-        despacharUI({
-          type: 'SET_FEEDBACK',
-          payload: {
-            message: 'Erro ao deletar token',
-            type: 'error',
-          },
-        });
+        feedback('Erro ao deletar token', 'error');
       });
 
-    if (onFechar) onFechar();
+    onFechar();
   };
 
   return (

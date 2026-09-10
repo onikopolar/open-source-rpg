@@ -47,7 +47,11 @@ export const attributeComponentsStyles = (theme) => ({
     background: 'linear-gradient(135deg, #ff6b35 0%, #e65100 50%, #bf360c 100%)',
     clipPath: 'polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%)',
     zIndex: 1,
-    filter: 'brightness(1.1) saturate(1.2)'
+    // filter movido para media query — força camada de composição separada,
+    // caro em scroll mobile com ~14 octágonos simultâneos
+    '@media (min-width: 900px)': {
+      filter: 'brightness(1.1) saturate(1.2)'
+    }
   },
   attributeOctagon: {
     position: 'relative',
@@ -64,7 +68,11 @@ export const attributeComponentsStyles = (theme) => ({
     clipPath: 'polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%)',
     zIndex: 2,
     border: '2px solid #ff6b35',
-    backdropFilter: 'blur(5px)'
+    // backdropFilter movido para media query — blur do fundo por elemento é
+    // o principal causador de travamento de scroll em mobile
+    '@media (min-width: 900px)': {
+      backdropFilter: 'blur(5px)'
+    }
   },
   attributeOctagonContent: {
     display: 'flex',
@@ -86,8 +94,11 @@ export const attributeComponentsStyles = (theme) => ({
     marginTop: '4px',
     whiteSpace: 'nowrap',
     border: '2px solid #fff',
-    filter: 'brightness(1.1)',
-    textShadow: '0px 1px 1px rgba(0,0,0,0.2)'
+    textShadow: '0px 1px 1px rgba(0,0,0,0.2)',
+    // filter movido para media query
+    '@media (min-width: 900px)': {
+      filter: 'brightness(1.1)'
+    }
   },
   attributeInputRow: {
     display: 'flex',
@@ -163,7 +174,10 @@ export const attributeComponentsStyles = (theme) => ({
     background: 'linear-gradient(135deg, #1976d2 0%, #1565c0 50%, #0d47a1 100%)',
     clipPath: 'polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%)',
     zIndex: 1,
-    filter: 'brightness(1.1) saturate(1.2)'
+    // filter movido para media query
+    '@media (min-width: 900px)': {
+      filter: 'brightness(1.1) saturate(1.2)'
+    }
   },
   skillOctagon: {
     position: 'relative',
@@ -180,7 +194,10 @@ export const attributeComponentsStyles = (theme) => ({
     clipPath: 'polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%)',
     zIndex: 2,
     border: '2px solid #1976d2',
-    backdropFilter: 'blur(5px)'
+    // backdropFilter movido para media query
+    '@media (min-width: 900px)': {
+      backdropFilter: 'blur(5px)'
+    }
   },
   skillOctagonContent: {
     display: 'flex',
@@ -210,8 +227,11 @@ export const attributeComponentsStyles = (theme) => ({
     alignItems: 'center',
     justifyContent: 'center',
     wordWrap: 'break-word',
-    filter: 'brightness(1.1)',
-    textShadow: '0px 1px 1px rgba(0,0,0,0.2)'
+    textShadow: '0px 1px 1px rgba(0,0,0,0.2)',
+    // filter movido para media query
+    '@media (min-width: 900px)': {
+      filter: 'brightness(1.1)'
+    }
   },
   skillInputRow: {
     display: 'flex',

@@ -11,16 +11,89 @@ export const CharacterInfoSection = ({
   handleCharacterInfoSubmit,
   refreshData
 }) => {
-  console.log('[CharacterInfoSection] Fontes de imagem:', {
-    id: character.id,
-    name: character.name,
-    temBase64: !!character.standard_character_image,
-    tamanhoBase64: character.standard_character_image?.length,
-    inicioBase64: character.standard_character_image?.substring(0, 30),
-    temURL: !!character.standard_character_picture_url,
-    usandoFallback: !character.standard_character_image && !character.standard_character_picture_url
-  });
+  // Dimensões do avatar: compacto em mobile (circular), maior em desktop
+  const imageSize = isMobile ? 80 : 150;
+  const imageHeight = isMobile ? 80 : 200;
+  const imageRadius = isMobile ? '50%' : '8px';
 
+  const handleOpenPictureModal = () => {
+    changePictureModal.appear({
+      character: character,
+      characterId: character.id,
+      characterName: character.name,
+      refreshData: refreshData
+    });
+  };
+
+  const renderImage = () => {
+    if (character.standard_character_image) {
+      // Usar <img> normal para base64
+      return (
+        <img
+          src={character.standard_character_image}
+          alt={character.name}
+          width={imageSize}
+          height={imageHeight}
+          style={{ 
+            borderRadius: imageRadius,
+            objectFit: 'cover',
+            display: 'block'
+          }}
+        />
+      );
+    }
+    // Usar Next.js Image para URLs e fallback
+    return (
+      <Image
+        src={character.standard_character_picture_url || '/assets/user.png'}
+        alt={character.name}
+        width={imageSize}
+        height={imageHeight}
+        style={{ 
+          borderRadius: imageRadius,
+          objectFit: 'cover'
+        }}
+        loading="eager"
+        priority
+      />
+    );
+  };
+
+  // Mobile: header horizontal compacto (avatar + botão) acima do form
+  if (isMobile) {
+    return (
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Box sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 2
+        }}>
+          <Box sx={{ flexShrink: 0, width: 80, height: 80 }}>
+            {renderImage()}
+          </Box>
+          <Button
+            variant="outlined"
+            onClick={handleOpenPictureModal}
+            disabled={loadingStates.changePicture}
+            size="small"
+            sx={{ flex: 1, minWidth: 0 }}
+          >
+            {loadingStates.changePicture ? <CircularProgress size={20} /> : 'Alterar Imagem'}
+          </Button>
+        </Box>
+
+        <CharacterInfoForm
+          character={character}
+          onSubmit={handleCharacterInfoSubmit}
+          onSuccess={refreshData}
+          isLoading={loadingStates.characterInfo}
+          isMobile={isMobile}
+        />
+      </Box>
+    );
+  }
+
+  // Desktop: layout original (avatar à esquerda, form à direita)
   return (
     <Grid container spacing={2}>
       <Grid item xs={12} md={4}>
@@ -31,51 +104,17 @@ export const CharacterInfoSection = ({
           alignItems: 'center',
           gap: 2
         }}>
-          {character.standard_character_image ? (
-            // Usar <img> normal para base64
-            <img
-              src={character.standard_character_image}
-              alt={character.name}
-              width={isMobile ? 120 : 150}
-              height={isMobile ? 160 : 200}
-              style={{ 
-                borderRadius: '8px',
-                objectFit: 'cover'
-              }}
-            />
-          ) : (
-            // Usar Next.js Image para URLs e fallback
-            <Image
-              src={character.standard_character_picture_url || '/assets/user.png'}
-              alt={character.name}
-              width={isMobile ? 120 : 150}
-              height={isMobile ? 160 : 200}
-              style={{ 
-                borderRadius: '8px',
-                objectFit: 'cover'
-              }}
-              loading="eager"
-              priority
-            />
-          )}
+          {renderImage()}
           
           <Button 
             variant="outlined" 
             sx={{ 
               mt: 2,
-              width: isMobile ? '100%' : 'auto',
               minWidth: 140
             }}
-            onClick={() => {
-              changePictureModal.appear({
-                character: character,
-                characterId: character.id,
-                characterName: character.name,
-                refreshData: refreshData
-              });
-            }}
+            onClick={handleOpenPictureModal}
             disabled={loadingStates.changePicture}
-            size={isMobile ? "small" : "medium"}
+            size="medium"
           >
             {loadingStates.changePicture ? <CircularProgress size={24} /> : 'Alterar Imagem'}
           </Button>

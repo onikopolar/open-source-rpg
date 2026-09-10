@@ -1,3 +1,6 @@
+// Arquivo: RadiationTracker.jsx
+// Versão: 1.1.0 - FIX: Tamanhos responsivos em mobile (compacta título, botões, paddings)
+
 import React, { useState, useEffect, memo } from 'react';
 import PropTypes from 'prop-types';
 import { Box, Typography } from '@mui/material';
@@ -16,7 +19,7 @@ const PALETA_PRINCIPAL = {
 const RadiationTracker = memo(({ 
   radiationSquares = [], 
   onRadiationUpdate,
-  isMobile = false // <-- Adicionado para manter o padrão dos 3 trackers
+  isMobile = false
 }) => {
   const [localSquares, setLocalSquares] = useState(() => 
     radiationSquares.length === 10 ? radiationSquares : Array(10).fill(false)
@@ -50,6 +53,14 @@ const RadiationTracker = memo(({
 
   const getActiveCount = (squares) => squares.filter(s => s).length;
 
+  // Tamanhos responsivos
+  const squareSize = isMobile ? 16 : 20;
+  const squareFontSize = isMobile ? '0.55rem' : '0.65rem';
+  const squareRowHeight = isMobile ? 38 : 51;
+  const gridColumnGap = isMobile ? '2px' : '4px';
+  const gridRowGap = '2px';
+  const gridPadding = isMobile ? 0 : '0 4px';
+
   const renderSquares = () => {
     return localSquares.map((isActive, index) => {
       const squareNumber = index + 1;
@@ -62,13 +73,13 @@ const RadiationTracker = memo(({
             flexDirection: 'column', 
             alignItems: 'center',
             justifyContent: 'center',
-            height: 51
+            height: squareRowHeight
           }}
         >
           <Box 
             sx={{
-              width: 20,
-              height: 20,
+              width: squareSize,
+              height: squareSize,
               border: `1.5px solid ${isActive ? '#9c27b0' : 'rgba(255, 255, 255, 0.2)'}`,
               borderRadius: '1px',
               display: 'flex',
@@ -100,7 +111,7 @@ const RadiationTracker = memo(({
               sx={{ 
                 color: isActive ? '#fff' : 'rgba(255, 255, 255, 0.5)',
                 fontWeight: isActive ? 800 : 500,
-                fontSize: '0.65rem',
+                fontSize: squareFontSize,
               }}
             >
               {squareNumber}
@@ -122,7 +133,7 @@ const RadiationTracker = memo(({
     >
       <Box 
         sx={{ 
-          p: 1.5,
+          p: isMobile ? 0.75 : 1.5,
           backgroundColor: PALETA_PRINCIPAL.fundo,
           border: `1px solid ${PALETA_PRINCIPAL.borda}`,
           borderRadius: '1px',
@@ -140,14 +151,14 @@ const RadiationTracker = memo(({
           }
         }}
       >
-        <Box sx={{ textAlign: 'center', mb: 1.5 }}>
+        <Box sx={{ textAlign: 'center', mb: isMobile ? 0.75 : 1.5 }}>
           <Typography 
             sx={{
               fontWeight: 800,
-              letterSpacing: '1px',
+              letterSpacing: isMobile ? '0.4px' : '1px',
               textTransform: 'uppercase',
               color: PALETA_PRINCIPAL.texto,
-              fontSize: '0.9rem',
+              fontSize: isMobile ? '0.7rem' : '0.9rem',
               borderBottom: `1px solid ${PALETA_PRINCIPAL.atributo}`,
               display: 'inline-block',
               pb: 0.3
@@ -168,7 +179,7 @@ const RadiationTracker = memo(({
             sx={{ 
               display: 'flex',
               alignItems: 'center',
-              mb: 1,
+              mb: isMobile ? 0.5 : 1,
               width: '100%',
               justifyContent: 'center',
               gap: 0.5
@@ -183,7 +194,7 @@ const RadiationTracker = memo(({
               }} 
             />
             <WarningIcon sx={{ 
-              fontSize: 14, 
+              fontSize: isMobile ? 12 : 14,
               color: '#9c27b0',
               mr: 0.3
             }} />
@@ -191,16 +202,16 @@ const RadiationTracker = memo(({
               sx={{ 
                 fontWeight: 700,
                 textTransform: 'uppercase',
-                letterSpacing: '0.8px',
+                letterSpacing: isMobile ? '0.4px' : '0.8px',
                 color: '#9c27b0',
-                fontSize: '0.75rem',
+                fontSize: isMobile ? '0.65rem' : '0.75rem',
               }}
             >
               Radiação
             </Typography>
             <Typography 
               sx={{ 
-                fontSize: '0.65rem',
+                fontSize: isMobile ? '0.6rem' : '0.65rem',
                 fontWeight: 700,
                 color: 'rgba(255, 255, 255, 0.6)',
                 ml: 0.5,
@@ -210,18 +221,17 @@ const RadiationTracker = memo(({
             </Typography>
           </Box>
           
-          {/* CORREÇÃO: Adicionado padding lateral de 4px */}
           <Box 
             sx={{ 
               display: 'grid',
               gridTemplateColumns: 'repeat(5, 1fr)',
               gridTemplateRows: 'repeat(2, auto)',
-              rowGap: '2px',
-              columnGap: '4px',
+              rowGap: gridRowGap,
+              columnGap: gridColumnGap,
               justifyContent: 'center',
               alignItems: 'center',
               width: '100%',
-              padding: '0 4px', 
+              padding: gridPadding
             }}
           >
             {renderSquares()}
@@ -233,20 +243,20 @@ const RadiationTracker = memo(({
               alignItems: 'center',
               justifyContent: 'center',
               gap: 0.5,
-              mt: 1,
-              pt: 1,
+              mt: isMobile ? 0.5 : 1,
+              pt: isMobile ? 0.5 : 1,
               width: '100%',
               borderTop: '1px solid rgba(255, 255, 255, 0.05)'
             }}
           >
             <Box sx={{ 
-              width: 6, 
-              height: 6, 
+              width: isMobile ? 5 : 6,
+              height: isMobile ? 5 : 6,
               borderRadius: '50%',
               backgroundColor: '#ff4757'
             }} />
             <Typography sx={{ 
-              fontSize: '0.6rem',
+              fontSize: isMobile ? '0.55rem' : '0.6rem',
               fontWeight: 600,
               color: 'rgba(255, 255, 255, 0.5)',
             }}>
@@ -262,7 +272,7 @@ const RadiationTracker = memo(({
 RadiationTracker.propTypes = {
   radiationSquares: PropTypes.arrayOf(PropTypes.bool),
   onRadiationUpdate: PropTypes.func,
-  isMobile: PropTypes.bool, // <-- Adicionado aos PropTypes
+  isMobile: PropTypes.bool,
 };
 
 export default RadiationTracker;

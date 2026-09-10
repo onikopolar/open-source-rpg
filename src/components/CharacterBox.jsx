@@ -1,5 +1,5 @@
 // Arquivo: src/components/CharacterBox.jsx
-// Versão: 6.2.0 - FIX: Removido withStyles, usando sx inline para evitar hydration mismatch de CSS
+// Versão: 6.4.0 - Mobile compacto: layout horizontal enxuto em todas as larguras
 
 import React from 'react';
 import { Box, Button, Typography } from '@mui/material';
@@ -72,13 +72,18 @@ function CharacterBox({
     });
   };
 
+  // Botão compacto em mobile, normal em desktop
   const buttonSx = {
-    width: 40,
-    height: 40,
-    minWidth: 40,
+    width: { xs: 34, sm: 40 },
+    height: { xs: 34, sm: 40 },
+    minWidth: { xs: 34, sm: 40 },
+    padding: { xs: 0, sm: '6px' },
     borderRadius: '5px',
     color: 'white',
     borderColor: 'white',
+    '& .MuiSvgIcon-root': {
+      fontSize: { xs: '16px', sm: '20px' },
+    },
     '&:hover': {
       borderColor: 'primary.light',
       backgroundColor: 'primary.700',
@@ -90,28 +95,26 @@ function CharacterBox({
       sx={{
         backgroundColor: 'primary.900',
         borderRadius: '5px',
-        padding: '15px',
+        padding: { xs: '10px', sm: '15px' },
         width: '100%',
         display: 'flex',
         flexDirection: 'row',
         alignItems: 'center',
-        minHeight: '121px',
-        gap: '20px',
+        minHeight: { xs: '90px', sm: '121px' },
+        gap: { xs: '10px', sm: '20px' },
         boxSizing: 'border-box',
         overflow: 'hidden',
       }}
       {...rest}
     >
-      {/* Imagem — tamanho fixo, nunca encolhe */}
-      <Box sx={{ flexShrink: 0, width: 75, height: 75 }}>
+      {/* Imagem — menor em mobile */}
+      <Box sx={{ flexShrink: 0, width: { xs: 55, sm: 75 }, height: { xs: 55, sm: 75 } }}>
         <img
           src={characterImageUrl || '/assets/user.png'}
           alt={`${character.name} Portrait`}
-          width={75}
-          height={75}
           style={{
-            width: '75px',
-            height: '75px',
+            width: '100%',
+            height: '100%',
             borderRadius: '50%',
             objectFit: 'cover',
             display: 'block',
@@ -129,15 +132,15 @@ function CharacterBox({
           flexDirection: 'column',
           justifyContent: 'center',
           alignItems: 'flex-start',
-          gap: '10px',
+          gap: { xs: '6px', sm: '10px' },
           flex: 1,
-          minWidth: 0, // necessário para o ellipsis funcionar dentro do flex
+          minWidth: 0,
         }}
       >
         <Typography
           title={`${character.name} (ID: ${character.id})`}
           sx={{
-            fontSize: '18px',
+            fontSize: { xs: '15px', sm: '18px' },
             fontWeight: 'bold',
             color: 'white',
             overflow: 'hidden',
@@ -149,14 +152,31 @@ function CharacterBox({
           {`${character.name} (ID: ${character.id})`}
         </Typography>
 
-        <Box sx={{ display: 'flex', alignItems: 'center', color: '#E80A67', gap: '3px' }}>
+        <Box sx={{
+          display: 'flex',
+          alignItems: 'center',
+          color: '#E80A67',
+          gap: '3px',
+          '& .MuiSvgIcon-root': {
+            fontSize: { xs: '16px', sm: '20px' },
+          }
+        }}>
           {character.current_hit_points === 0 ? <HeartIconNoLife /> : <HeartIcon />}
-          <Typography sx={{ fontWeight: 'bold', color: 'white' }}>
+          <Typography sx={{
+            fontWeight: 'bold',
+            color: 'white',
+            fontSize: { xs: '13px', sm: '14px' },
+          }}>
             {`${character.current_hit_points}/${character.max_hit_points}`}
           </Typography>
         </Box>
 
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'nowrap' }}>
+        <Box sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: { xs: '6px', sm: '10px' },
+          flexWrap: 'wrap',
+        }}>
           <Button
             variant="outlined"
             href={`/sheet/${character.id}`}
