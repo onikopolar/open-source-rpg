@@ -109,11 +109,26 @@ function Portrait({
     }, [character, showOptions]);
 
     useEffect(() => {
-      socket.emit('room:join', `portrait_character_${character.id}`);
+      if (!character) return;
 
-      socket.on('update_hit_points', data => {
+      const room = `portrait_character_${character.id}`;
+
+      // 'connect' dispara no mount e em TODA reconexão.
+      const joinRoom = () => socket.emit('room:join', room);
+
+      const handleHitPoints = data => {
         updateHitPoints(data);
-      });
+      };
+
+      socket.on('connect', joinRoom);
+      socket.on('update_hit_points', handleHitPoints);
+
+      if (socket.connected) joinRoom();
+
+      return () => {
+        socket.off('connect', joinRoom);
+        socket.off('update_hit_points', handleHitPoints);
+      };
     }, [character]);
 
     if(!character) {

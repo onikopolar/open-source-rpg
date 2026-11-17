@@ -19,8 +19,12 @@ const SOCKET_PORT = parseInt(process.env.SOCKET_PORT || '3001', 10);
 
 const io = require('socket.io')(server, {
   transports: ['websocket', 'polling'],
-  pingTimeout: isProd ? 600000 : 120000,
-  pingInterval: isProd ? 60000 : 30000,
+  pingTimeout: 20000,
+  pingInterval: 10000,
+  connectionStateRecovery: {
+    maxDisconnectionDuration: 2 * 60 * 1000,
+    skipMiddlewares: true,
+  },
   maxHttpBufferSize: 1e6,
   connectTimeout: isProd ? 10000 : 45000,
   perMessageDeflate: isProd ? { threshold: 1024 } : false,

@@ -66,13 +66,17 @@ export class PeerManager {
    * Se já conectado, retorna o DataChannel existente.
    */
   async connectTo(peerId: string): Promise<RTCDataChannel> {
+    // Peer morto (failed/closed/disconnected): descarta e recria do zero
+    const antigo = this.peers.get(peerId);
+    if (antigo && this.peerMorto(antigo)) this.disconnect(peerId);
+
     // Já conectado
     const existing = this.peers.get(peerId);
     if (existing?.dataChannel?.readyState === 'open') {
       return existing.dataChannel;
     }
     // Conexão em andamento — espera
-    if (existing && existing.connection.signalingState !== 'stable' && existing.connection.signalingState !== 'closed') {
+    if (existing && (existing.dataChannel?.readyState === 'connecting' || (existing.connection.signalingState !== 'stable' && existing.connection.signalingState !== 'closed'))) {
       p2pLog.debug('PEER', `Conexão já em andamento com ${peerId.slice(0, 8)} (${existing.connection.signalingState})`);
       // Retorna o DataChannel existente (pode ainda não estar aberto)
       if (existing.dataChannel) return existing.dataChannel;
@@ -96,6 +100,17 @@ export class PeerManager {
     });
 
     return channel;
+  }
+
+  /** Peer cuja conexão morreu e não vale reaproveitar. */
+  private peerMorto(peer: { connection: RTCPeerConnection }): boolean {
+    const ice = peer.connection.iceConnectionState;
+    return (
+      ice === 'failed' ||
+      ice === 'closed' ||
+      ice === 'disconnected' ||
+      peer.connection.signalingState === 'closed'
+    );
   }
 
   /**
@@ -200,6 +215,12 @@ export class PeerManager {
       onOffer: async (data) => {
         const { fromUserId, offer } = data;
         let peer = this.peers.get(fromUserId);
+
+        // Peer morto: descarta para não reaproveitar credenciais ICE antigas
+        if (peer && this.peerMorto(peer)) {
+          this.disconnect(fromUserId);
+          peer = undefined;
+        }
 
         // Se já tem conexão estável, ignora oferta duplicada
         if (peer?.connection.signalingState === 'stable' && peer.dataChannel?.readyState === 'open') {
@@ -314,7 +335,7 @@ export class PeerManager {
           // pertence a uma nova negociação (ICE restart) que ainda não foi
           // processada. Guardamos no balde em vez de estourar erro.
           if (msg.includes('Unknown ufrag') || msg.includes('OperationError')) {
-            peer.pendingCandidates.push(candidate);
+            p2pLog.debug('PEER', 'Candidate de sessao antiga descartado');
           } else {
             this.callbacks.onError(fromUserId, err as Error);
           }

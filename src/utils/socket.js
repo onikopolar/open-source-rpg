@@ -1,6 +1,7 @@
-import io from 'socket.io-client';
+import { io } from 'socket.io-client';
 
 const isProd = process.env.NODE_ENV === 'production';
+const isBrowser = typeof window !== 'undefined';
 
 // Socket server em processo separado (porta 3001).
 // Em dev: conecta no subdominio dedicado via Cloudflare Tunnel (WSS).
@@ -9,60 +10,65 @@ const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL
   || (!isProd ? 'https://open-source-rpg-socket.oniko.org' : undefined);
 
 const socket = io(SOCKET_URL, {
-  // WebSocket primeiro, polling como fallback
-  // Essencial: mobile/Funnel frequentemente falha WebSocket puro
+  autoConnect: isBrowser, // nao conecta durante SSR
   transports: ['websocket', 'polling'],
-  // Reconexão com backoff — Infinity para nunca desistir
-  // (navegador em background perde conexão, precisa reconectar ao voltar)
   reconnection: true,
   reconnectionAttempts: Infinity,
-  reconnectionDelay: 200,
-  reconnectionDelayMax: 5000,
-  // Timeouts
+  reconnectionDelay: 300,
+  reconnectionDelayMax: 3000,
+  randomizationFactor: 0.5,
   timeout: isProd ? 20000 : 30000,
 });
 
-// ─── Log de transporte: WebSocket vs Polling ───────────────────
-socket.on('connect', () => {
-  const transport = socket.io?.engine?.transport?.name || 'desconhecido';
-  if (transport !== 'websocket') {
-    console.warn('[socket] Usando polling HTTP. Latencia aumentada.');
-  }
+// O cliente NAO reconecta sozinho quando o servidor derruba a conexao.
+socket.on('disconnect', (reason) => {
+  if (reason === 'io server disconnect') socket.connect();
 });
 
-socket.io?.engine?.on?.('upgrade', () => {});
+// Apos ficar em background o socket pode estar "zumbi" (cliente acha
+// que esta conectado, mas a conexao morreu). Se ficou fora por mais de
+// LIMITE_ESCONDIDO_MS, fecha o transporte: o Manager reconecta e o
+// evento 'connect' faz os hooks reentrarem nas salas.
+const LIMITE_ESCONDIDO_MS = 5000;
+let escondidoDesde = null;
 
-// Log de latencia a cada 30s
-if (isProd) {
-  setInterval(() => {
-    if (socket.connected) {
-      const start = Date.now();
-      socket.emit('ping', () => { void (Date.now() - start); });
-    }
-  }, 30000);
+function aoVoltar() {
+  const tempoFora = escondidoDesde ? Date.now() - escondidoDesde : 0;
+  escondidoDesde = null;
+
+  if (!socket.connected) {
+    if (!socket.active) socket.connect();
+    return;
+  }
+
+  if (tempoFora > LIMITE_ESCONDIDO_MS) {
+    socket.io.engine?.close();
+  }
 }
 
-// ─── Visibility change: reconecta ao voltar para a aba ──────────
-// Quando o usuario sai da aba (mobile: troca de app, desktop: alt+tab,
-// idle prolongado), o navegador throttla o socket e a conexao pode
-// morrer. Ao detectar que a aba voltou a ficar visivel, forçamos
-// uma reconexao limpa (disconnect + connect) para garantir que o
-// socket entre nas salas novamente.
-if (typeof document !== 'undefined') {
+if (isBrowser) {
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      // Pequeno delay para o navegador reativar timers de rede
-      setTimeout(() => {
-        if (!socket.connected) {
-          // Força desconexao limpa e reconecta do zero.
-          // O evento 'reconnect' disparado pelos hooks
-          // (useSincronizacaoTokens, NuvemFOV) re-entra nas salas.
-          socket.disconnect();
-          socket.connect();
-        }
-      }, 300);
+    if (document.visibilityState === 'hidden') {
+      escondidoDesde = Date.now();
+    } else {
+      aoVoltar();
+    }
+  });
+
+  // Rede voltou (ex.: Wi-Fi para 4G): conexao antiga e invalida.
+  window.addEventListener('online', () => {
+    if (socket.connected) socket.io.engine?.close();
+    else if (!socket.active) socket.connect();
+  });
+
+  // bfcache (Safari/iOS): a pagina volta congelada, sem recarregar.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) {
+      escondidoDesde = escondidoDesde || Date.now() - LIMITE_ESCONDIDO_MS - 1;
+      aoVoltar();
     }
   });
 }
 
+if (isBrowser && !isProd) window.__socket = socket;
 export default socket;

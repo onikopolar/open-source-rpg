@@ -149,24 +149,6 @@ export function useNuvemFOV({
     }
   }, [isMaster]);
 
-  useEffect(() => {
-    if (!socket) return;
-
-    const joinRoom = () => {
-      socket.emit('tabletop:join', { tabletopId });
-    };
-
-    // Socket.IO v4: 'connect' dispara no mount e em toda reconexão.
-    socket.on('connect', joinRoom);
-
-    if (socket.connected) {
-      joinRoom();
-    }
-
-    return () => {
-      socket.off('connect', joinRoom);
-    };
-  }, [socket, tabletopId]);
 
   useEffect(() => {
     if (!socket) return;

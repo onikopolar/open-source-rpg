@@ -62,26 +62,43 @@ function Dice({
   }, []);
 
   useEffect(() => {
+    if (!character) return;
+
     function showDiceOnScreen(roll) {
       setCurrentDice(roll);
-  
+
       setTimeout(() => {
         // Remove Dice
         setCurrentDice(null);
       }, config.diceOnScreenTimeoutInMS);
-  
+
       setTimeout(() => {
         this.next();
       }, config.diceOnScreenTimeoutInMS + config.timeBetweenDicesInMS);
     }
 
-    socket.emit('room:join', `dice_character_${character.id}`);
+    const room = `dice_character_${character.id}`;
 
-    socket.on('dice_roll', data => {
+    // 'connect' dispara no mount e em TODA reconexão (rooms são perdidas
+    // quando o socket reconecta com novo id).
+    const joinRoom = () => socket.emit('room:join', room);
+
+    const handleDiceRoll = data => {
       data.rolls.forEach(roll => {
         queue.add(showDiceOnScreen.bind(queue, roll));
       });
-    });
+    };
+
+    socket.on('connect', joinRoom);
+    socket.on('dice_roll', handleDiceRoll);
+
+    // Se já estava conectado na montagem, entra imediatamente.
+    if (socket.connected) joinRoom();
+
+    return () => {
+      socket.off('connect', joinRoom);
+      socket.off('dice_roll', handleDiceRoll);
+    };
   }, [character, queue, config]);
 
   if(!character) {
