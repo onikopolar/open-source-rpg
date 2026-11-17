@@ -27,8 +27,26 @@ export default async function handler(req, res) {
     try {
       const {
         x, y, escala, invertido, oculto, bloqueado, zIndex, rotacao, nome,
+        folderId,
         expectedUpdatedAt,
       } = req.body;
+
+      // folderId só se aplica a templates (parentId === null).
+      // Instância não mora em pasta de biblioteca.
+      if (folderId !== undefined) {
+        const atual = await prisma.tabletopToken.findUnique({
+          where: { id },
+          select: { parentId: true },
+        });
+        if (!atual) return res.status(404).json({ error: 'Token não encontrado' });
+        if (atual.parentId !== null) {
+          return res.status(400).json({ error: 'folderId só se aplica a tokens da biblioteca' });
+        }
+        if (folderId !== null) {
+          const folder = await prisma.tokenFolder.findUnique({ where: { id: folderId } });
+          if (!folder) return res.status(404).json({ error: 'Pasta não encontrada' });
+        }
+      }
 
       const updateData = {
         ...(x !== undefined && { x }),
@@ -40,6 +58,7 @@ export default async function handler(req, res) {
         ...(zIndex !== undefined && { zIndex }),
         ...(rotacao !== undefined && { rotacao }),
         ...(nome !== undefined && { nome }),
+        ...(folderId !== undefined && { folderId }),
         updatedAt: new Date()
       };
 

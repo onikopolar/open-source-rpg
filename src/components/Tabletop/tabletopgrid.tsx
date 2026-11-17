@@ -21,6 +21,7 @@ import { MenuContextoToken } from './MenuContextoToken';
 import {
     WORLD_WIDTH,
     WORLD_HEIGHT,
+    MIN_ZOOM,
     TOLERANCIA_CLIQUE,
     RENDER_INTERVAL,
     BASE_GRID_SIZE,
@@ -273,6 +274,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     const renderCallbackRef = useRef<(() => void) | null>(null);
     const uiStateRef = useRef<EstadoUI>(estadoUI);
     const containerSizeRef = useRef({ width: 0, height: 0 });
+    const [tamanhoContainer, setTamanhoContainer] = useState({ width: 0, height: 0 });
 
     useEffect(() => {
         uiStateRef.current = estadoUI;
@@ -286,6 +288,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         const updateSize = () => {
             const rect = el.getBoundingClientRect();
             containerSizeRef.current = { width: rect.width, height: rect.height };
+            setTamanhoContainer({ width: rect.width, height: rect.height });
         };
 
         updateSize();
@@ -392,7 +395,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             let minY = height - mundoAlturaZoom;
             let maxY = 0;
 
-            // Correção matemática: Se o mapa for menor que a tela, 
+            // Correção matemática: Se o mapa for menor que a tela,
             // permite que ele seja movimentado livremente sem travar no canto.
             if (mundoLarguraZoom < width) {
                 minX = 0;
@@ -409,6 +412,33 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         },
         [estadoUI.zoom]
     );
+
+    // Zoom mínimo dinâmico: o mundo nunca pode ficar menor que o container,
+    // senão sobra uma faixa vazia ao redor do mapa.
+    const calcularZoomMinimo = useCallback(() => {
+        const { width, height } = containerSizeRef.current;
+        if (!width || !height) return MIN_ZOOM;
+        return Math.max(MIN_ZOOM, width / WORLD_WIDTH, height / WORLD_HEIGHT);
+    }, []);
+
+    // Se o container cresceu (ou o zoom salvo é menor que o mínimo), sobe o zoom.
+    useEffect(() => {
+        if (!tamanhoContainer.width || !tamanhoContainer.height) return;
+        const zoomMin = calcularZoomMinimo();
+        if (estadoUI.zoom < zoomMin) {
+            despacharUI({ type: 'SET_ZOOM', payload: zoomMin });
+        }
+    }, [tamanhoContainer, estadoUI.zoom, calcularZoomMinimo]);
+
+    // Re-limita a posição quando o container muda de tamanho, quando o zoom muda
+    // e na montagem (corrige posição vinda do localStorage).
+    useEffect(() => {
+        if (!tamanhoContainer.width || !tamanhoContainer.height) return;
+        const { x, y } = limitarPosicaoMapa(estadoUI.position.x, estadoUI.position.y);
+        if (x !== estadoUI.position.x || y !== estadoUI.position.y) {
+            despacharUI({ type: 'SET_POSITION', payload: { x, y } });
+        }
+    }, [tamanhoContainer, estadoUI.zoom, limitarPosicaoMapa]);
 
     // Conversão tela->mundo usando utilitário importado
     const telaParaMundo = useCallback(
@@ -521,7 +551,6 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
                 (t: Token) => t.id === id || t.tokenId === id
             );
 
-            // ADICIONE ESTES LOGS AQUI
             console.log('🔄 [ROTAÇÃO] Tentando girar:', {
                 id,
                 posicaoAntes: tokenAtual ? { x: tokenAtual.x, y: tokenAtual.y } : 'não achou'
@@ -538,7 +567,6 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             } else if (resultado?.code === 'STALE_WRITE' && resultado.current) {
                 console.warn('[onFinalizarGirar] STALE_WRITE — rotação resincronizada');
 
-                // ADICIONE ESTE LOG AQUI
                 console.log('🚨 [ROTAÇÃO] Deu 409 STALE_WRITE! O banco mandou:', {
                     x: resultado.current.x,
                     y: resultado.current.y
@@ -549,8 +577,6 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         },
         containerRef,
     });
-
-
 
     const nevoa = useNuvemFOV({
         isMaster,
@@ -629,7 +655,8 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             contexto.strokeStyle = `rgba(255, 255, 255, ${grade.alpha})`;
             contexto.lineWidth = grade.strokeWidth;
 
-            const stepsX = Math.round(WORLD_WIDTH / grade.size);
+            // floor: as linhas não passam do fim do mundo
+            const stepsX = Math.floor(WORLD_WIDTH / grade.size);
             for (let i = 0; i <= stepsX; i++) {
                 const x = i * grade.size;
                 contexto.beginPath();
@@ -638,7 +665,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
                 contexto.stroke();
             }
 
-            const stepsY = Math.round(WORLD_HEIGHT / grade.size);
+            const stepsY = Math.floor(WORLD_HEIGHT / grade.size);
             for (let j = 0; j <= stepsY; j++) {
                 const y = j * grade.size;
                 contexto.beginPath();
@@ -767,11 +794,6 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             if (!itemInfo) {
                 return;
             }
-            console.log('[borda:desenharItemArrastado]', {
-                tipo: itemInfo.tipo,
-                rotacao: itemInfo.rotacao,
-                chaves: Object.keys(itemInfo),
-            });
 
             desenharBordaDeArrasto(
                 contexto,
@@ -933,7 +955,8 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
                         tokenInfo.tamanhoTela.larguraTela,
                         tokenInfo.tamanhoTela.alturaTela,
                         arrasto.nome,
-                        arrasto.cor
+                        arrasto.cor,
+                        tokenInfo.rotacao || 0
                     );
                 });
             }
@@ -1027,7 +1050,8 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         despacharUI,
         containerRef,
         inicioArrastoRef,
-        limitarPosicaoMapa
+        limitarPosicaoMapa,
+        calcularZoomMinimo
     );
 
     const handleTrazerParaFrente = useCallback(
@@ -1216,6 +1240,8 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         };
     }, [pegarContextoCanvas]);
 
+    // Também redesenha quando o container muda de tamanho (tamanhoContainer),
+    // para o canvas acompanhar o redimensionamento da janela.
     useEffect(() => {
         agendarRender();
     }, [
@@ -1236,6 +1262,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         arrastosRemotos,
         agendarRender,
         nevoa.camadasNevoa,
+        tamanhoContainer,
     ]);
 
     useEffect(() => {

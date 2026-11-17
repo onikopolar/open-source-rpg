@@ -7,13 +7,15 @@ interface UseEventosMouseProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
   dragStartRef: React.MutableRefObject<{ x: number; y: number }>;
   restringirPosicao: (x: number, y: number, zoom?: number) => { x: number; y: number };
+  getZoomMinimo?: () => number;
 }
 export function useEventosMouse(
   uiState: UseEventosMouseProps['uiState'],
   uiDispatch: UseEventosMouseProps['uiDispatch'],
   containerRef: UseEventosMouseProps['containerRef'],
   dragStartRef: UseEventosMouseProps['dragStartRef'],
-  restringirPosicao: UseEventosMouseProps['restringirPosicao']
+  restringirPosicao: UseEventosMouseProps['restringirPosicao'],
+  getZoomMinimo?: UseEventosMouseProps['getZoomMinimo']
 ) {
   const handleWheel = useCallback(
     (event: React.WheelEvent) => {
@@ -29,7 +31,10 @@ export function useEventosMouse(
 
       const zoomSpeed = 0.1;
       const zoomFactor = event.deltaY < 0 ? 1 + zoomSpeed : 1 - zoomSpeed;
-      const newZoom = clamp(uiState.zoom * zoomFactor, MIN_ZOOM, MAX_ZOOM);
+
+      // Zoom mínimo dinâmico: o mundo nunca fica menor que o container
+      const zoomMin = getZoomMinimo ? getZoomMinimo() : MIN_ZOOM;
+      const newZoom = clamp(uiState.zoom * zoomFactor, zoomMin, MAX_ZOOM);
 
       if (uiState.zoom !== newZoom) {
         const { newPosition } = calcularZoomNoPonto(
@@ -45,7 +50,7 @@ export function useEventosMouse(
         uiDispatch({ type: 'SET_POSITION', payload: constrained });
       }
     },
-    [uiState.zoom, uiState.position, uiDispatch, containerRef, restringirPosicao]
+    [uiState.zoom, uiState.position, uiDispatch, containerRef, restringirPosicao, getZoomMinimo]
   );
 
   const handleDragOver = useCallback((event: React.DragEvent) => {

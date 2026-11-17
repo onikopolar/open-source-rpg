@@ -8,24 +8,24 @@ datasource db {
 }
 
 model Character {
-  id                                 Int                             @id @default(autoincrement())
-  name                               String
-  age                                Int?
-  gender                             String?
-  player_name                        String?
-  rpg_system                         String?
-  current_hit_points                 Int                             @default(0)
-  max_hit_points                     Int                             @default(0)
-  current_picture                    Int                             @default(1)
-  is_dead                            Boolean                         @default(false)
-  
-  standard_character_picture_url     String?                         @db.Text
-  injured_character_picture_url      String?                         @db.Text
-  standard_character_image           String?                         @db.Text
-  injured_character_image            String?                         @db.Text
-  standard_image_mime                String?
-  injured_image_mime                 String?
-  
+  id                 Int     @id @default(autoincrement())
+  name               String
+  age                Int?
+  gender             String?
+  player_name        String?
+  rpg_system         String?
+  current_hit_points Int     @default(0)
+  max_hit_points     Int     @default(0)
+  current_picture    Int     @default(1)
+  is_dead            Boolean @default(false)
+
+  standard_character_picture_url String? @db.Text
+  injured_character_picture_url  String? @db.Text
+  standard_character_image       String? @db.Text
+  injured_character_image        String? @db.Text
+  standard_image_mime            String?
+  injured_image_mime             String?
+
   stress_level                       Int?                            @default(0)
   trauma_level                       Int?                            @default(0)
   willpower                          Int?                            @default(0)
@@ -283,50 +283,68 @@ model Config {
   @@map("config")
 }
 
+model TokenFolder {
+  id        String   @id @default(cuid())
+  nome      String
+  parentId  String?  @map("parent_id")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  parent   TokenFolder?    @relation("FolderHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children TokenFolder[]   @relation("FolderHierarchy")
+  tokens   TabletopToken[] @relation("TokenFolder")
+
+  @@index([parentId])
+  @@map("token_folders")
+}
+
 model TabletopToken {
-  id             String    @id @default(cuid())
-  characterId    Int?      // Referência ao personagem (se for token de personagem)
-  tokenId        String    // ID original do token no sistema
-  nome           String?   // Nome do token
-  x              Float     // Posição X no mundo
-  y              Float     // Posição Y no mundo
-  escala         Float     @default(1)
-  larguraOriginal Int      @default(50)
-  alturaOriginal  Int      @default(50)
-  invertido      Boolean   @default(false)
-  oculto         Boolean   @default(false)
-  bloqueado      Boolean   @default(false)
-  zIndex         Int       @default(0)
-  imageUrl       String?   @db.Text // URL da imagem (externa)
-  imageBase64    String?   @db.Text // Base64 da imagem (upload)
-  mimeType       String?   // Tipo MIME da imagem
-  rotacao        Int       @default(0) // Ângulo de rotação (0-360)
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  character      Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
-  parentId       String?   @map("parent_id") // Referência ao token pai (template)
-  parent         TabletopToken? @relation("TokenHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
-  children       TabletopToken[] @relation("TokenHierarchy")
+  id              String          @id @default(cuid())
+  characterId     Int? // Referência ao personagem (se for token de personagem)
+  tokenId         String // ID original do token no sistema
+  nome            String? // Nome do token
+  x               Float // Posição X no mundo
+  y               Float // Posição Y no mundo
+  escala          Float           @default(1)
+  larguraOriginal Int             @default(50)
+  alturaOriginal  Int             @default(50)
+  invertido       Boolean         @default(false)
+  oculto          Boolean         @default(false)
+  bloqueado       Boolean         @default(false)
+  zIndex          Int             @default(0)
+  imageUrl        String?         @db.Text // URL da imagem (externa)
+  imageBase64     String?         @db.Text // Base64 da imagem (upload)
+  mimeType        String? // Tipo MIME da imagem
+  rotacao         Int             @default(0) // Ângulo de rotação (0-360)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  character       Character?      @relation(fields: [characterId], references: [id], onDelete: SetNull)
+  parentId        String?         @map("parent_id") // Referência ao token pai (template)
+  parent          TabletopToken?  @relation("TokenHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children        TabletopToken[] @relation("TokenHierarchy")
+  folderId        String?         @map("folder_id") // Pasta da biblioteca (null = raiz)
+  folder          TokenFolder?    @relation("TokenFolder", fields: [folderId], references: [id], onDelete: SetNull)
 
   @@index([characterId])
   @@index([tokenId])
   @@index([x, y])
   @@index([zIndex])
   @@index([parentId])
+  @@index([folderId])
   @@map("tabletop_tokens")
 }
 
 model TabletopNevoa {
-  id             String    @id @default(cuid())
-  nome           String    @default("Camada de Névoa")
-  x              Float     // Posição X no mundo
-  y              Float     // Posição Y no mundo
-  escala         Float     @default(1)
+  id              String   @id @default(cuid())
+  nome            String   @default("Camada de Névoa")
+  x               Float // Posição X no mundo
+  y               Float // Posição Y no mundo
+  escala          Float    @default(1)
   larguraOriginal Int      @default(500)
   alturaOriginal  Int      @default(500)
-  imageData      String?   @db.Text // Dados da imagem da névoa (base64 ou URL)
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  imageData       String?  @db.Text // Dados da imagem da névoa (base64 ou URL)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@index([x, y])
   @@map("tabletop_nevoa")

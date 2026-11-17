@@ -23,13 +23,13 @@ export default async function handler(req, res) {
       let {
         tokenId, nome, x, y, escala, larguraOriginal, alturaOriginal,
         invertido, oculto, bloqueado, rotacao, imageUrl, imageBase64, mimeType,
-        parentId
+        parentId, folderId
       } = req.body;
 
       // FAXINA DE BANCO DE DADOS:
       // Ignoramos o imageBase64 recebido para não inflar o banco.
       // A imagem já está salva no disco e sua URL está em imageUrl.
-      imageBase64 = null; 
+      imageBase64 = null;
 
       // Token direto (arrastado/colado, nao veio da biblioteca):
       // parentId='__direct__' -> self-reference para satisfazer a FK
@@ -38,6 +38,12 @@ export default async function handler(req, res) {
       let ehTokenBiblioteca = false;
       if (parentId === undefined || parentId === null) {
         ehTokenBiblioteca = true;
+      }
+
+      // Valida folderId cedo (só faz sentido em template)
+      if (folderId != null) {
+        const folder = await prisma.tokenFolder.findUnique({ where: { id: folderId } });
+        if (!folder) return res.status(404).json({ error: 'Pasta nao encontrada' });
       }
 
       // --- ANTI-DUPLICATA: token de biblioteca ---
@@ -75,6 +81,10 @@ export default async function handler(req, res) {
           }
           if (!dadosUpdate.alturaOriginal) {
             dadosUpdate.alturaOriginal = existente.alturaOriginal;
+          }
+          // folderId: se veio, atualiza; se não veio, preserva
+          if (folderId !== undefined) {
+            dadosUpdate.folderId = folderId;
           }
 
           const updated = await prisma.tabletopToken.update({
@@ -130,6 +140,7 @@ export default async function handler(req, res) {
             imageBase64: imageBase64 ? imageBase64 : null,
             mimeType: mimeType ? mimeType : null,
             parentId: null,
+            ...(folderId != null && { folderId }),
           }
         });
         console.log(`[API POST]  Biblioteca criada: id=${tokenBiblio.id} tokenId=${tokenBiblio.tokenId} nome="${tokenBiblio.nome}" parentId=${tokenBiblio.parentId}`);
@@ -152,6 +163,7 @@ export default async function handler(req, res) {
           imageBase64: imageBase64 ? imageBase64 : null,
           mimeType: mimeType ? mimeType : null,
           parentId: tokenBiblio.id,
+          // folderId NÃO se aplica a instância
         };
         if (rotacao !== undefined) {
           dadosInstancia.rotacao = Number(rotacao);
@@ -181,7 +193,9 @@ export default async function handler(req, res) {
         imageUrl: imageUrl ? imageUrl : null,
         imageBase64: imageBase64 ? imageBase64 : null,
         mimeType: mimeType ? mimeType : null,
-        parentId: parentIdFinal
+        parentId: parentIdFinal,
+        // folderId só se aplica a template (parentId === null)
+        ...(parentIdFinal === null && folderId != null && { folderId }),
       };
       if (rotacao !== undefined) {
         dadosToken.rotacao = Number(rotacao);
