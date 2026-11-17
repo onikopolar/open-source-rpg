@@ -30,196 +30,138 @@ const useComponentId = () => {
   return fallbackRef.current;
 };
 
-
 const useAccumulatingField = (initialValue, onCommit, onRoll) => {
-  const [localValue, setLocalValue] = useState(initialValue);
-  const fieldId = useComponentId();
+  // Força o valor a ser um número (evita "02")
+  const safeInitialValue = Number(initialValue) || 0;
 
-  // Sessão de cliques mantida em refs (não causa re-render)
-  const sessionRef = useRef({
-    active: false,
-    startValue: 0,
-    accumulated: 0,
-    lastClickTime: 0,
-    clickIntervals: [] // últimos intervalos em ms
-  });
+  const [localValue, setLocalValue] = useState(safeInitialValue);
+
+  // Refs essenciais que estavam faltando
+  const valueRef = useRef(safeInitialValue);     
+  const committedRef = useRef(safeInitialValue); 
+  const emptyRef = useRef(false);                
+  const sessionRef = useRef(null);               
   const timeoutRef = useRef(null);
-  // Callbacks mais recentes
+
   const onCommitRef = useRef(onCommit);
   const onRollRef = useRef(onRoll);
   onCommitRef.current = onCommit;
   onRollRef.current = onRoll;
 
-  // Sincroniza valor interno com prop externa quando ela muda
-  useEffect(() => {
-    setLocalValue(initialValue);
-  }, [initialValue]);
-
-  // Limpa timeout e reseta sessão ao desmontar
-  useEffect(() => {
-    return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    };
+  // Função show para atualizar tela e ref (era o que causava o erro)
+  const show = useCallback((v) => {
+    valueRef.current = v;
+    setLocalValue(v);
   }, []);
 
-  const resetSession = useCallback(() => {
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-    }
-    sessionRef.current = {
-      active: false,
-      startValue: 0,
-      accumulated: 0,
-      lastClickTime: 0,
-      clickIntervals: []
-    };
-  }, []);
+  // Sincroniza com o pai se não estiver no meio de uma sessão
+  // Sincroniza com o pai se não estiver no meio de uma sessão
+  useEffect(() => {
+    if (sessionRef.current) return;
+    
+    console.log(`[SINCRONIZANDO TELA] Recebi novo valor do pai: ${safeInitialValue}`);
+    
+    emptyRef.current = false;
+    committedRef.current = safeInitialValue;
+    show(safeInitialValue);
+  }, [safeInitialValue, show]);
+
+  useEffect(() => () => clearTimeout(timeoutRef.current), []);
 
   const commitValue = useCallback((value) => {
-    const clamped = Math.min(6, Math.max(0, value));
-    setLocalValue(clamped);
-    if (onCommitRef.current) {
-      onCommitRef.current(clamped);
+    const v = Math.min(6, Math.max(0, value)); // Clamp (0 a 6)
+    emptyRef.current = false;
+    show(v);
+    if (v !== committedRef.current) {
+      committedRef.current = v;
+      onCommitRef.current?.(v);
     }
-    return clamped;
-  }, []);
+    return v;
+  }, [show]);
 
-  const startSession = useCallback((direction) => {
-    const now = Date.now();
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    sessionRef.current = {
-      active: true,
-      startValue: localValue,
-      accumulated: direction,
-      lastClickTime: now,
-      clickIntervals: []
-    };
+  const endSession = useCallback(() => {
+    clearTimeout(timeoutRef.current);
     timeoutRef.current = null;
-  }, [localValue]);
+    sessionRef.current = null;
+  }, []);
 
-  const continueSession = useCallback((direction) => {
+  const flush = useCallback(() => {
     const s = sessionRef.current;
-    const now = Date.now();
-    const interval = now - s.lastClickTime;
-    s.clickIntervals.push(interval);
-    if (s.clickIntervals.length > 4) s.clickIntervals.shift();
-    s.accumulated += direction;
-    s.lastClickTime = now;
-  }, []);
-
-  const calculateThreshold = useCallback(() => {
-    const intervals = sessionRef.current.clickIntervals;
-    if (intervals.length === 0) return 400;
-    const avg = intervals.reduce((a, b) => a + b, 0) / intervals.length;
-    return Math.max(300, Math.min(800, avg * 2.5));
-  }, []);
+    endSession();
+    if (s) return commitValue(s.current);
+    if (emptyRef.current) return commitValue(0); // Se vazio, commita 0
+    return valueRef.current;
+  }, [commitValue, endSession]);
 
   const scheduleCommit = useCallback(() => {
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    const threshold = calculateThreshold();
-    const session = sessionRef.current;
-    timeoutRef.current = setTimeout(() => {
-      if (session.active && session.accumulated !== 0) {
-        const finalValue = session.startValue + session.accumulated;
-        commitValue(finalValue);
-        resetSession();
-      }
-    }, threshold);
-  }, [calculateThreshold, commitValue, resetSession]);
+    clearTimeout(timeoutRef.current);
+    const iv = sessionRef.current.intervals;
+    const delay = iv.length
+      ? Math.max(300, Math.min(800, (iv.reduce((a, b) => a + b, 0) / iv.length) * 2.5))
+      : 400;
+    timeoutRef.current = setTimeout(flush, delay);
+  }, [flush]);
 
-  // Processa clique de seta (incremento/decremento unitário)
-  const processArrowClick = useCallback((direction) => {
-    const s = sessionRef.current;
+  const stepBy = useCallback((direction) => {
     const now = Date.now();
-    const isNewSession =
-      !s.active ||
-      now - s.lastClickTime > 500 ||
-      s.fieldId !== fieldId; // fieldId check implícito por termos um hook por campo
-
-    if (isNewSession) {
-      startSession(direction);
+    let s = sessionRef.current;
+    if (!s) {
+      const base = emptyRef.current ? 0 : valueRef.current;
+      s = sessionRef.current = {
+        current: Math.min(6, Math.max(0, base + direction)),
+        lastClickTime: now,
+        intervals: []
+      };
     } else {
-      continueSession(direction);
+      s.intervals.push(now - s.lastClickTime);
+      if (s.intervals.length > 4) s.intervals.shift();
+      s.lastClickTime = now;
+      // O acumulador respeita o limite máximo na hora do clique
+      s.current = Math.min(6, Math.max(0, s.current + direction));
     }
-
-    const newValue = sessionRef.current.startValue + sessionRef.current.accumulated;
-    const displayValue = Math.min(6, Math.max(0, newValue));
-    setLocalValue(displayValue);
-
+    emptyRef.current = false;
+    show(s.current);
     scheduleCommit();
-    return displayValue;
-  }, [fieldId, startSession, continueSession, scheduleCommit]);
+  }, [show, scheduleCommit]);
 
-  // Tratamento de digitação direta – persiste imediatamente
   const handleInputChange = useCallback((e) => {
-    const raw = e.target.value;
-    const parsed = parseInt(raw, 10);
-    if (!isNaN(parsed)) {
-      resetSession();
+    const parsed = parseInt(e.target.value, 10);
+    endSession();
+    if (!Number.isNaN(parsed)) {
       commitValue(parsed);
-    } else if (raw === '' || raw === '-') {
-      // Permite campo vazio momentaneamente, mas persiste 0 ao sair
-      setLocalValue(0); // opcional: pode manter string vazia e commitar 0 no blur
+    } else {
+      emptyRef.current = true; 
+      setLocalValue(''); // Permite apagar o campo para digitar de novo
     }
-  }, [resetSession, commitValue]);
+  }, [endSession, commitValue]);
 
-  // Teclas: setas e Enter
   const handleKeyDown = useCallback((e) => {
     if (e.key === 'ArrowUp') {
       e.preventDefault();
-      processArrowClick(1);
+      stepBy(1);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      processArrowClick(-1);
+      stepBy(-1);
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      // Rolagem sem alterar valor (mas commita pendências se houver)
-      if (sessionRef.current.active && sessionRef.current.accumulated !== 0) {
-        const finalValue = sessionRef.current.startValue + sessionRef.current.accumulated;
-        commitValue(finalValue);
-        resetSession();
-      }
-      if (onRollRef.current) {
-        onRollRef.current(localValue);
-      }
+      // Envia o valor atualizado na hora de rolar
+      onRollRef.current?.(flush());
     }
-  }, [processArrowClick, commitValue, resetSession, localValue]);
+  }, [stepBy, flush]);
 
-  // Clique no dado: commita sessão pendente (para usar o valor mais recente) e rola
   const handleDiceClick = useCallback(() => {
-    if (sessionRef.current.active && sessionRef.current.accumulated !== 0) {
-      const finalValue = sessionRef.current.startValue + sessionRef.current.accumulated;
-      const committed = commitValue(finalValue);
-      resetSession();
-      if (onRollRef.current) onRollRef.current(committed);
-    } else {
-      if (onRollRef.current) onRollRef.current(localValue);
-    }
-  }, [commitValue, resetSession, localValue]);
+    // Envia o valor atualizado na hora de rolar
+    onRollRef.current?.(flush());
+  }, [flush]);
 
-  // Ao perder o foco, commita qualquer sessão pendente imediatamente
   const handleBlur = useCallback(() => {
-    if (sessionRef.current.active && sessionRef.current.accumulated !== 0) {
-      const finalValue = sessionRef.current.startValue + sessionRef.current.accumulated;
-      commitValue(finalValue);
-      resetSession();
-    }
-  }, [commitValue, resetSession]);
+    flush();
+  }, [flush]);
 
-  return {
-    localValue,
-    handleInputChange,
-    handleKeyDown,
-    handleDiceClick,
-    handleBlur,
-    fieldId
-  };
+  return { localValue, handleInputChange, handleKeyDown, handleDiceClick, handleBlur };
 };
 
-// ============================================================================
 // FUNÇÕES AUXILIARES UNIFICADAS
-// ============================================================================
 export const getAttributeValue = (attributes, attributeName, defaultAttributes = []) => {
   const items = attributes && attributes.length ? attributes : defaultAttributes;
   const item = items.find(i => i.name === attributeName);
@@ -309,10 +251,11 @@ const AttributeOctagonComponent = ({
   );
 
   const handleRoll = useCallback(
-    () => {
-      if (onAttributeRoll) onAttributeRoll(attributeName, attributeValue);
+    (value) => {
+      // Agora ele recebe o 'value' do hook e repassa para a rolagem
+      if (onAttributeRoll) onAttributeRoll(attributeName, value);
     },
-    [attributeName, attributeValue, onAttributeRoll]
+    [attributeName, onAttributeRoll]
   );
 
   const {
@@ -398,10 +341,11 @@ const SkillComponentInternal = ({
   );
 
   const handleRoll = useCallback(
-    () => {
-      if (onSkillRoll) onSkillRoll(skillName, skillValue);
+    (value) => {
+      // Agora ele recebe o 'value' do hook e repassa para a rolagem
+      if (onSkillRoll) onSkillRoll(skillName, value);
     },
-    [skillName, skillValue, onSkillRoll]
+    [skillName, onSkillRoll]
   );
 
   const {

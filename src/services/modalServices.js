@@ -44,7 +44,7 @@ export const createModals = (useModal, handlers) => {
       hasRefreshData: !!custom.refreshData,
       hasOnPictureChange: !!custom.onPictureChange
     });
-    
+
     return React.createElement(ChangePictureModal, {
       handleClose: close,
       character: custom.character,
@@ -65,7 +65,8 @@ export const createModals = (useModal, handlers) => {
       skillName: custom.skillName,
       character: custom.character,
       stressSquares: custom.stressSquares,
-      onPushRoll: handlers.handleYearZeroPushRoll
+      onPushRoll: handlers.handleYearZeroPushRoll,
+      onUpdate: custom.onUpdate
     });
   });
 

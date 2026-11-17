@@ -17,11 +17,11 @@ import useModal from '../hooks/useModal';
 import GeneratePortraitModal from './modals/GeneratePortraitModal';
 import ChangePictureModal from './modals/ChangePictureModal';
 
-function CharacterBox({ 
-  character, 
-  deleteCharacter, 
+function CharacterBox({
+  character,
+  deleteCharacter,
   onCharacterUpdated,
-  ...rest 
+  ...rest
 }) {
   const getCharacterPictureURL = () => {
     if (!character) return null;
@@ -62,11 +62,11 @@ function CharacterBox({
   ));
 
   const handleEditPicture = () => {
-    changePictureModal.appear({ 
+    changePictureModal.appear({
       character: character,
-      onPictureChange: () => {
+      onPictureChange: (updatedChar) => {
         if (onCharacterUpdated && typeof onCharacterUpdated === 'function') {
-          onCharacterUpdated();
+          onCharacterUpdated(updatedChar); // Repassa para o Dashboard
         }
       }
     });

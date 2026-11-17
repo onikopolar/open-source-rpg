@@ -25,7 +25,10 @@ export default async function handler(req, res) {
 
   if (req.method === 'PUT') {
     try {
-      const { x, y, escala, invertido, oculto, bloqueado, zIndex, rotacao, nome } = req.body;
+      const {
+        x, y, escala, invertido, oculto, bloqueado, zIndex, rotacao, nome,
+        expectedUpdatedAt,
+      } = req.body;
 
       const updateData = {
         ...(x !== undefined && { x }),
@@ -40,10 +43,40 @@ export default async function handler(req, res) {
         updatedAt: new Date()
       };
 
-      const token = await prisma.tabletopToken.update({
-        where: { id },
-        data: updateData
-      });
+      // Concorrência otimista: se o cliente informou a versão que conhece,
+      // o UPDATE só executa se o banco ainda estiver nessa versão.
+      // A checagem é atômica no banco (WHERE avaliado junto com o UPDATE).
+      const whereClause = expectedUpdatedAt != null
+        ? { id, updatedAt: new Date(expectedUpdatedAt) }
+        : { id };
+
+      let token;
+      try {
+        token = await prisma.tabletopToken.update({
+          where: whereClause,
+          data: updateData
+        });
+      } catch (err) {
+        // P2025 = registro não encontrado OU updatedAt divergente.
+        if (err.code === 'P2025') {
+          const current = await prisma.tabletopToken.findUnique({ where: { id } });
+          if (!current) {
+            return res.status(404).json({ error: 'Token não encontrado' });
+          }
+
+          // Remove o base64 da resposta para não trafegar 400KB à toa.
+          // O cliente já tem a imagem localmente; ele só precisa dos metadados
+          // (x, y, zIndex, updatedAt) para sincronizar o estado.
+          const { imageBase64, ...currentSafe } = current;
+
+          return res.status(409).json({
+            error: 'Token foi modificado por outro usuário',
+            code: 'STALE_WRITE',
+            current: currentSafe
+          });
+        }
+        throw err;
+      }
 
       // Se renomeou um token de biblioteca (parentId=null), propaga o nome
       // para todas as instâncias filhas no tabletop.
@@ -71,14 +104,17 @@ export default async function handler(req, res) {
         return res.status(404).json({ error: 'Token não encontrado' });
       }
 
-      // Verifica se a imagem do token ainda é referenciada por outros tokens
-      // antes de remover o arquivo físico. Isso evita que instâncias órfãs
-      // apontem para um arquivo inexistente (404).
+      // 1. Deleta os filhos (instâncias) primeiro para liberar a Foreign Key
+      await prisma.tabletopToken.deleteMany({
+        where: { parentId: id }
+      });
+
+      // 2. Verifica se a imagem do token ainda é referenciada por OUTROS tokens
       if (token.imageUrl) {
         const outrosTokens = await prisma.tabletopToken.findMany({
           where: {
             imageUrl: token.imageUrl,
-            id: { not: id }
+            id: { not: id } // Ignora o próprio token que está sendo deletado
           }
         });
 
@@ -88,12 +124,14 @@ export default async function handler(req, res) {
           const filePath = path.join(process.cwd(), 'public', token.imageUrl);
           if (fs.existsSync(filePath)) {
             fs.unlinkSync(filePath);
+            console.log(`[API DELETE] Arquivo físico apagado: ${token.imageUrl}`);
           }
         } else {
-          console.log(`[API DELETE] Arquivo ${token.imageUrl} mantido pois ainda é referenciado por ${outrosTokens.length} token(s).`);
+          console.log(`[API DELETE] Arquivo ${token.imageUrl} mantido pois é usado por ${outrosTokens.length} token(s).`);
         }
       }
 
+      // 3. Deleta o token principal
       await prisma.tabletopToken.delete({
         where: { id }
       });

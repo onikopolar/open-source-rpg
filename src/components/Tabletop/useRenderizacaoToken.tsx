@@ -22,27 +22,26 @@ type TokenComInfo = {
 };
 type ItemTela = TokenComInfo & { tipo: string };
 
-interface RenderizacaoProps {
-  uiState: any;
-  imageCache: React.MutableRefObject<Map<string, HTMLImageElement>>;
-  getCanvasContext: () => CanvasRenderingContext2D | null;
-  scheduleRender: () => void;
-  desenharFallbackToken: (context: CanvasRenderingContext2D, x: number, y: number, zoom: number, nome: string) => void;
-  desenharBordaDeArrasto: (context: CanvasRenderingContext2D, x: number, y: number, largura: number, altura: number, nome: string, cor?: string) => void;
-  desenharSelecao: (...args: any[]) => void;
-  getDisplayPosition?: (tokenId: string) => { x: number; y: number } | null;
-}
-
 export function useRenderizacaoToken(
   uiState: any,
   imageCache: React.MutableRefObject<Map<string, HTMLImageElement>>,
   getCanvasContext: () => CanvasRenderingContext2D | null,
   scheduleRender: () => void,
   desenharFallbackToken: (context: CanvasRenderingContext2D, x: number, y: number, zoom: number, nome: string) => void,
-  desenharBordaDeArrasto: (context: CanvasRenderingContext2D, x: number, y: number, largura: number, altura: number, nome: string, cor?: string) => void,
+  desenharBordaDeArrasto: (context: CanvasRenderingContext2D, x: number, y: number, largura: number, altura: number, nome: string, cor?: string, rotacao?: number) => void,
   desenharSelecao: (...args: any[]) => void,
   getDisplayPosition?: (tokenId: string) => { x: number; y: number } | null
 ) {
+  // Posição de tela do token, considerando override de interpolação (mundo -> tela)
+  const calcularPosicaoTela = useCallback(
+    (token: TokenComInfo, displayOverride: { x: number; y: number } | null): { x: number; y: number } => {
+      return displayOverride
+        ? worldToScreen(displayOverride.x, displayOverride.y, uiState.zoom, uiState.position)
+        : { x: token.posicaoTela.x, y: token.posicaoTela.y };
+    },
+    [uiState.zoom, uiState.position]
+  );
+
   // Função local para desenhar fallback e retornar false
   const desenharFallback = useCallback(
     (context: CanvasRenderingContext2D, x: number, y: number, token: TokenComInfo): boolean => {
@@ -55,11 +54,7 @@ export function useRenderizacaoToken(
   const drawSingleToken = useCallback(
     (token: TokenComInfo, context: CanvasRenderingContext2D, displayOverride: { x: number; y: number } | null): boolean => {
       const imagemUrl = token.imageBase64 || token.imageUrl;
-
-      // Se houver override de posição (interpolação), converte de mundo para tela
-      const { x: screenX, y: screenY } = displayOverride
-        ? worldToScreen(displayOverride.x, displayOverride.y, uiState.zoom, uiState.position)
-        : { x: token.posicaoTela.x, y: token.posicaoTela.y };
+      const { x: screenX, y: screenY } = calcularPosicaoTela(token, displayOverride);
 
       if (!imagemUrl) {
         return desenharFallback(context, screenX, screenY, token);
@@ -92,41 +87,45 @@ export function useRenderizacaoToken(
         return desenharFallback(context, screenX, screenY, token);
       }
 
-      // Aplica transparência se o token estiver oculto
-      if (token.oculto) {
-        context.globalAlpha = 0.3;
-      }
-
       const largura = token.tamanhoTela.larguraTela;
       const altura = token.tamanhoTela.alturaTela;
+      const precisaTransformar = !!token.invertido || (!!token.rotacao && token.rotacao !== 0);
 
+      // save/restore SEMPRE em par (try/finally) — protege transform e globalAlpha
+      // mesmo se o drawImage lançar erro.
+      context.save();
       try {
-        const precisaTransformar = token.invertido || (token.rotacao && token.rotacao !== 0);
+        // Aplica transparência se o token estiver oculto
+        if (token.oculto) {
+          context.globalAlpha = 0.3;
+        }
 
         if (precisaTransformar) {
-          context.save();
           context.translate(screenX + largura / 2, screenY + altura / 2);
 
-          if (token.invertido) context.scale(-1, 1);
+          // PRIMEIRO rotaciona, DEPOIS inverte.
+          // Se inverter primeiro, a rotação acontece no eixo local invertido,
+          // fazendo a imagem girar no sentido contrário da caixa de seleção.
           if (token.rotacao && token.rotacao !== 0) {
             context.rotate(anguloRotacaoCanvas(token.rotacao, 'token'));
           }
+          if (token.invertido) context.scale(-1, 1);
 
           context.translate(-largura / 2, -altura / 2);
           context.drawImage(img, 0, 0, largura, altura);
-          context.restore();
         } else {
           context.drawImage(img, screenX, screenY, largura, altura);
         }
       } catch (error) {
-        // Em caso de erro no draw, desenha fallback
+        context.restore();
+        // Em caso de erro no draw, desenha fallback (já com estado limpo)
         return desenharFallback(context, screenX, screenY, token);
       }
 
-      context.globalAlpha = 1.0;
+      context.restore();
       return true;
     },
-    [uiState.zoom, uiState.position, scheduleRender, desenharFallbackToken, desenharFallback, imageCache, worldToScreen]
+    [calcularPosicaoTela, scheduleRender, desenharFallback, imageCache]
   );
 
   const drawTokenWithCache = useCallback(
@@ -142,18 +141,22 @@ export function useRenderizacaoToken(
       if (uiState.tokenSendoArrastado?.indice === indice) {
         const nomeUsuario = uiState.ui.usuarioInteragindo;
         if (nomeUsuario) {
+          // Usa a mesma posição do token desenhado (inclui interpolação)
+          const { x, y } = calcularPosicaoTela(token, displayOverride);
           desenharBordaDeArrasto(
             context,
-            token.posicaoTela.x,
-            token.posicaoTela.y,
+            x,
+            y,
             token.tamanhoTela.larguraTela,
             token.tamanhoTela.alturaTela,
-            nomeUsuario
+            nomeUsuario,
+            undefined,
+            token.rotacao || 0
           );
         }
       }
     },
-    [uiState, getCanvasContext, drawSingleToken, desenharBordaDeArrasto]
+    [uiState, getCanvasContext, drawSingleToken, desenharBordaDeArrasto, calcularPosicaoTela]
   );
 
   const renderizarTokens = useCallback(

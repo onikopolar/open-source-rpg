@@ -117,6 +117,8 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     const tokensLocalRef = useRef<Token[]>([]);
     const [tokensLocal, setTokensLocalState] = useState<Token[]>([]);
     const dbInitializedRef = useRef<boolean>(false);
+    const gestureInProgressRef = useRef<boolean>(false);
+    const nevoaUpdaterRef = useRef<React.Dispatch<React.SetStateAction<any[]>> | null>(null);
 
     const setTokensLocal = useCallback<React.Dispatch<React.SetStateAction<Token[]>>>((updater) => {
         const prev = tokensLocalRef.current;
@@ -136,7 +138,16 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     }, [setTokensLocal]);
 
     const adicionarTokenLocal = useCallback((token: Token) => {
-        setTokensLocal(prev => [...prev, token]);
+        setTokensLocal(prev => {
+            // A TRAVA DE SEGURANÇA: Se o token já existe na tela (seja pelo ID real ou temporário),
+            // a gente ignora a duplicação e mantém o que já está lá.
+            const jaExiste = prev.some(t => t.id === token.id || (t.tokenId && t.tokenId === token.tokenId));
+            if (jaExiste) {
+                console.warn(`[Duplicata Bloqueada] O token ${token.id} já estava na tela.`);
+                return prev;
+            }
+            return [...prev, token];
+        });
     }, [setTokensLocal]);
 
     const emitirSeOnline = useCallback((fn: (() => void) | undefined) => {
@@ -161,6 +172,47 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             });
         }
     }, [tokens]);
+
+    // Mantém a ref de gesto em sincronia com o reducer de UI.
+    // Ref (não state) para o callback do socket ficar estável — sem
+    // re-registro de listener a cada frame de drag.
+    useEffect(() => {
+        gestureInProgressRef.current = !!(
+            estadoUI.tokenSendoArrastado ||
+            estadoUI.camadaSendoArrastada ||
+            estadoUI.tokenRedimensionando ||
+            estadoUI.camadaRedimensionando
+        );
+    }, [
+        estadoUI.tokenSendoArrastado,
+        estadoUI.camadaSendoArrastada,
+        estadoUI.tokenRedimensionando,
+        estadoUI.camadaRedimensionando,
+    ]);
+
+    const handleStateSnapshot = useCallback((s: { tokens: Token[]; nevoa?: any[]; serverTime?: string }) => {
+        if (gestureInProgressRef.current) {
+            console.warn('[state] snapshot descartado — gesto em andamento');
+            return;
+        }
+
+        console.log(
+            '%c[state] aplicando snapshot',
+            'color:lime;font-weight:bold',
+            '| tokens:', s.tokens.length,
+            '| nevoa:', s.nevoa?.length ?? 0,
+            '| serverTime:', s.serverTime
+        );
+
+        // Substitui tokensLocal inteiro. Não faz merge: o snapshot é a
+        // verdade canônica do servidor nesse instante.
+        setTokensLocal(s.tokens);
+        dbInitializedRef.current = true;
+
+        if (s.nevoa && nevoaUpdaterRef.current) {
+            nevoaUpdaterRef.current(s.nevoa.map((c: any) => ({ ...c, tipo: 'nevoa' })));
+        }
+    }, [setTokensLocal]);
 
     const interpolacao = useInterpolacaoTokens();
 
@@ -192,6 +244,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         sheetId,
         playerName,
         tokensLocalRef,
+        onStateSnapshot: handleStateSnapshot,
         onTokenUpdate: (data: any, transform: (prev: Token[]) => Token[]) => {
             setTokensLocal((prev: Token[]) => transform(prev));
         },
@@ -280,14 +333,42 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     const { processarArrastoToken } = useMovimentoToken();
 
     const salvarToken = useCallback(
-        (tokenId: string, dados: any) => {
-            atualizarTokenComHistorico(tokenId, dados);
-            emitirSeOnline(() => {
-                emitirTokenMovedComHistorico(tokenId, dados);
-                emitirDragEnd(tokenId);
-            });
+        async (tokenId: string, dados: any) => {
+            const tokenAtual = tokensLocalRef.current.find(
+                (t: Token) => t.id === tokenId || t.tokenId === tokenId
+            );
+            const expectedUpdatedAt = tokenAtual?.updatedAt;
+
+            const resultado = await atualizarTokenComHistorico(tokenId, dados, expectedUpdatedAt);
+
+            if (resultado?.ok) {
+                // Sincroniza o updatedAt novo no ref local, para o próximo PUT
+                // usar a versão que o servidor acabou de confirmar.
+                if (resultado.data?.updatedAt) {
+                    patchTokenLocal(tokenId, { updatedAt: resultado.data.updatedAt });
+                }
+                emitirSeOnline(() => {
+                    emitirTokenMovedComHistorico(tokenId, dados);
+                    emitirDragEnd(tokenId);
+                });
+            } else if (resultado?.code === 'STALE_WRITE' && resultado.current) {
+                // Servidor tem versão mais nova: aplica o estado real e NÃO emite.
+                // Os outros clientes já estão corretos; emitir sobrescreveria e
+                // causaria o "volta pra trás" que estamos eliminando.
+                console.warn('[salvarToken] STALE_WRITE — estado resincronizado');
+                patchTokenLocal(tokenId, resultado.current);
+            } else {
+                console.error('[salvarToken] falha ao persistir', resultado);
+            }
         },
-        [atualizarTokenComHistorico, emitirSeOnline, emitirTokenMovedComHistorico, emitirDragEnd]
+        [
+            tokensLocalRef,
+            patchTokenLocal,
+            atualizarTokenComHistorico,
+            emitirSeOnline,
+            emitirTokenMovedComHistorico,
+            emitirDragEnd,
+        ]
     );
 
     const { processarRedimensionamento, resizeStartStateRef, redimensionandoRef: redimensionandoRefHook, finalizarRedimensionamento } = useRedimensionamentoToken({
@@ -305,10 +386,23 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             const { width, height } = containerSizeRef.current;
             const mundoLarguraZoom = WORLD_WIDTH * zoomAtual;
             const mundoAlturaZoom = WORLD_HEIGHT * zoomAtual;
-            const minX = width - mundoLarguraZoom;
-            const maxX = 0;
-            const minY = height - mundoAlturaZoom;
-            const maxY = 0;
+
+            let minX = width - mundoLarguraZoom;
+            let maxX = 0;
+            let minY = height - mundoAlturaZoom;
+            let maxY = 0;
+
+            // Correção matemática: Se o mapa for menor que a tela, 
+            // permite que ele seja movimentado livremente sem travar no canto.
+            if (mundoLarguraZoom < width) {
+                minX = 0;
+                maxX = width - mundoLarguraZoom;
+            }
+            if (mundoAlturaZoom < height) {
+                minY = 0;
+                maxY = height - mundoAlturaZoom;
+            }
+
             const xLimitado = clamp(novaX, minX, maxX);
             const yLimitado = clamp(novaY, minY, maxY);
             return { x: xLimitado, y: yLimitado };
@@ -418,13 +512,45 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         tokensInfo,
         arrastando: !!estadoUI.tokenSendoArrastado,
         onGirar: (id: string, ang: number) => {
-            console.log('[TabletopGrid] onGirar', { id, ang });
+
             patchTokenLocal(id, { rotacao: ang });
-            atualizarToken(id, { rotacao: ang }).catch(() => { });
-            emitirSeOnline(() => emitirTokenMovedComHistorico(id, { rotacao: ang }));
+            emitirSeOnline(() => emitirTokenMoved(id, { rotacao: ang }));
+        },
+        onFinalizarGirar: async (id: string, ang: number) => {
+            const tokenAtual = tokensLocalRef.current.find(
+                (t: Token) => t.id === id || t.tokenId === id
+            );
+
+            // ADICIONE ESTES LOGS AQUI
+            console.log('🔄 [ROTAÇÃO] Tentando girar:', {
+                id,
+                posicaoAntes: tokenAtual ? { x: tokenAtual.x, y: tokenAtual.y } : 'não achou'
+            });
+
+            const expectedUpdatedAt = tokenAtual?.updatedAt;
+            const resultado = await atualizarTokenComHistorico(id, { rotacao: ang }, expectedUpdatedAt);
+
+            if (resultado?.ok) {
+                if (resultado.data?.updatedAt) {
+                    patchTokenLocal(id, { updatedAt: resultado.data.updatedAt });
+                }
+                emitirSeOnline(() => emitirTokenMoved(id, { rotacao: ang }));
+            } else if (resultado?.code === 'STALE_WRITE' && resultado.current) {
+                console.warn('[onFinalizarGirar] STALE_WRITE — rotação resincronizada');
+
+                // ADICIONE ESTE LOG AQUI
+                console.log('🚨 [ROTAÇÃO] Deu 409 STALE_WRITE! O banco mandou:', {
+                    x: resultado.current.x,
+                    y: resultado.current.y
+                });
+
+                patchTokenLocal(id, resultado.current);
+            }
         },
         containerRef,
     });
+
+
 
     const nevoa = useNuvemFOV({
         isMaster,
@@ -434,6 +560,12 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             agendarRender();
         },
     });
+
+    useEffect(() => {
+        if (nevoa && nevoa.setCamadasNevoa) {
+            nevoaUpdaterRef.current = nevoa.setCamadasNevoa;
+        }
+    }, [nevoa]);
 
     const camadasInfo = useMemo(() => {
         return nevoa.camadasNevoa.map((camada: any, indice: number) => {
@@ -562,6 +694,14 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         emitirTokenCreated: emitirTokenCreatedComHistorico,
         socket,
         onTokenCreated: (tokenCriado: Token) => {
+            console.log('👻 [MESA] Token adicionado:', {
+                id: tokenCriado.id,
+                nome: tokenCriado.nome,
+                x: tokenCriado.x,
+                y: tokenCriado.y,
+                parentId: tokenCriado.parentId,
+                _otimista: tokenCriado._otimista
+            });
             adicionarTokenLocal(tokenCriado);
         },
         onTokenImageReady: (tokenId: string, imageSource: string) => {
@@ -580,10 +720,27 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             adicionarTokenLocal(tokenOtimista);
         },
         onTokenConfirmed: (tempId: string, tokenReal: Token | null) => {
+            // A LIMPEZA DO FANTASMA
+            // Cancela qualquer animação do token temporário e do real
+            if (interpolacao && interpolacao.cancelAnimation) {
+                interpolacao.cancelAnimation(tempId);
+                if (tokenReal) {
+                    interpolacao.cancelAnimation(tokenReal.id);
+                }
+            }
+
             setTokensLocal((prev: Token[]) => {
                 if (tokenReal === null) {
                     return prev.filter((t: Token) => t.id !== tempId);
                 }
+
+                // Se o Socket foi mais rápido e o token real já está na tela, só remove o temporário
+                const alreadyExists = prev.some((t: Token) => t.id === tokenReal.id && t.id !== tempId);
+                if (alreadyExists) {
+                    return prev.filter((t: Token) => t.id !== tempId);
+                }
+
+                // Se o Socket não foi mais rápido, substituímos o temporário pelo real
                 return prev.map((t: Token) => {
                     if (t.id === tempId) {
                         return { ...tokenReal, _otimista: false };
@@ -610,6 +767,12 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             if (!itemInfo) {
                 return;
             }
+            console.log('[borda:desenharItemArrastado]', {
+                tipo: itemInfo.tipo,
+                rotacao: itemInfo.rotacao,
+                chaves: Object.keys(itemInfo),
+            });
+
             desenharBordaDeArrasto(
                 contexto,
                 itemInfo.posicaoTela.x,
@@ -617,7 +780,8 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
                 itemInfo.tamanhoTela.larguraTela,
                 itemInfo.tamanhoTela.alturaTela,
                 nomeFallback,
-                cor
+                cor,
+                itemInfo.tipo === 'token' ? (itemInfo.rotacao || 0) : 0
             );
         },
         [todosItens]
@@ -867,23 +1031,42 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     );
 
     const handleTrazerParaFrente = useCallback(
-        (tokenId: string) => {
-            const token = tokensLocal.find((t: Token) => t.id === tokenId);
+        async (tokenId: string) => {
+            const token = tokensLocalRef.current.find(
+                (t: Token) => t.id === tokenId || t.tokenId === tokenId
+            );
             if (!token) return;
 
-            const novoZIndex = getMaxZIndex(tokensLocal) + 1;
+            const novoZIndex = getMaxZIndex(tokensLocalRef.current) + 1;
+            const expectedUpdatedAt = token.updatedAt;
 
             patchTokenLocal(tokenId, { zIndex: novoZIndex });
 
-            atualizarTokenComHistorico(tokenId, { zIndex: novoZIndex })
-                .then(() => {
-                    emitirSeOnline(() => emitirTokenZIndexChangedComHistorico(tokenId, novoZIndex));
-                })
-                .catch((err: any) => {
-                    console.error('[TabletopGrid] Erro ao atualizar token:', err);
-                });
+            const resultado = await atualizarTokenComHistorico(
+                tokenId,
+                { zIndex: novoZIndex },
+                expectedUpdatedAt
+            );
+
+            if (resultado?.ok) {
+                if (resultado.data?.updatedAt) {
+                    patchTokenLocal(tokenId, { updatedAt: resultado.data.updatedAt });
+                }
+                emitirSeOnline(() => emitirTokenZIndexChangedComHistorico(tokenId, novoZIndex));
+            } else if (resultado?.code === 'STALE_WRITE' && resultado.current) {
+                console.warn('[handleTrazerParaFrente] STALE_WRITE — resincronizado');
+                patchTokenLocal(tokenId, resultado.current);
+            } else {
+                console.error('[handleTrazerParaFrente] falha ao persistir z-index', resultado);
+            }
         },
-        [tokensLocal, patchTokenLocal, atualizarTokenComHistorico, emitirSeOnline, emitirTokenZIndexChangedComHistorico]
+        [
+            tokensLocalRef,
+            patchTokenLocal,
+            atualizarTokenComHistorico,
+            emitirSeOnline,
+            emitirTokenZIndexChangedComHistorico,
+        ]
     );
 
     const commonProps = useMemo(() => {

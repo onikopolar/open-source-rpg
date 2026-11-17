@@ -6,9 +6,8 @@ interface UseEventosMouseProps {
   uiDispatch: React.Dispatch<any>;
   containerRef: React.RefObject<HTMLDivElement | null>;
   dragStartRef: React.MutableRefObject<{ x: number; y: number }>;
-  restringirPosicao: (x: number, y: number) => { x: number; y: number };
+  restringirPosicao: (x: number, y: number, zoom?: number) => { x: number; y: number };
 }
-
 export function useEventosMouse(
   uiState: UseEventosMouseProps['uiState'],
   uiDispatch: UseEventosMouseProps['uiDispatch'],
@@ -40,7 +39,8 @@ export function useEventosMouse(
           newZoom,
           uiState.position
         );
-        const constrained = restringirPosicao(newPosition.x, newPosition.y);
+        const constrained = restringirPosicao(newPosition.x, newPosition.y, newZoom);
+
         uiDispatch({ type: 'SET_ZOOM', payload: newZoom });
         uiDispatch({ type: 'SET_POSITION', payload: constrained });
       }

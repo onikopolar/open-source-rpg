@@ -189,7 +189,10 @@ export function useMobileTabletop({
         const tokenId = uiState.tokenSendoArrastado.token.id;
         const tokenData = tokensState.find((t: Token) => t.id === tokenId);
         if (tokenData) {
-          if (emitirDragEnd) emitirDragEnd(tokenId);
+          // Avisa os outros jogadores IMEDIATAMENTE (sem esperar a API)
+          if (emitirTokenMoved) emitirTokenMoved(tokenId, { x: tokenData.x, y: tokenData.y });
+
+          // Salva no banco em background (o salvarToken já envia o DragEnd depois)
           if (salvarToken) salvarToken(tokenId, { x: tokenData.x, y: tokenData.y });
         }
       }
@@ -602,25 +605,21 @@ export function useMobileTabletop({
         isDraggingRef.current = false;
       }
 
-      if (resizeInProgressRef.current || uiState.tokenRedimensionando || uiState.camadaRedimensionando) {
-        if (uiState.tokenRedimensionando) {
-          const tokenId = uiState.tokenRedimensionando.token.id;
-          const tokenData = tokensState.find((t: Token) => t.id === tokenId);
-          if (tokenData && salvarToken) {
-            salvarToken(tokenId, {
-              escala: tokenData.escala,
-              x: tokenData.x,
-              y: tokenData.y,
-            });
+      if (uiState.tokenRedimensionando) {
+        const tokenId = uiState.tokenRedimensionando.token.id;
+        const tokenData = tokensState.find((t: Token) => t.id === tokenId);
+        if (tokenData && salvarToken) {
+          // Avisa IMEDIATAMENTE via socket
+          if (emitirTokenMoved) {
+            emitirTokenMoved(tokenId, { escala: tokenData.escala, x: tokenData.x, y: tokenData.y });
           }
+          // Salva no banco em background
+          salvarToken(tokenId, {
+            escala: tokenData.escala,
+            x: tokenData.x,
+            y: tokenData.y,
+          });
         }
-
-        if (uiState.tokenRedimensionando && isMaster && finalizarCapturaArrasto) {
-          finalizarCapturaArrasto();
-        }
-
-        resizeInProgressRef.current = false;
-        if (resizeStartStateRef.current) resizeStartStateRef.current = null;
       }
 
       if (uiState.tokenRedimensionando || uiState.camadaRedimensionando) uiDispatch({ type: 'STOP_RESIZE' });

@@ -14,7 +14,7 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
 
   const initialCharacterRef = useRef(rawCharacter);
   const [character, setCharacter] = useState(null);
-  
+
   const [characterValues, setCharacterValues] = useState({
     attributes: null,
     skills: null,
@@ -26,7 +26,7 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
   const [isChangingSystem, setIsChangingSystem] = useState(false);
   const [loadingStates, setLoadingStates] = useState({});
   const [errors, setErrors] = useState({});
-  
+
   const [isFirstTime, setIsFirstTime] = useState(true);
   const [isSelectorExpanded, setIsSelectorExpanded] = useState(false);
   const [isSheetExpanded, setIsSheetExpanded] = useState(false);
@@ -34,7 +34,7 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
 
   const isClient = useIsClient();
   const refreshDataRef = useRef(refreshData);
-  
+
   useEffect(() => {
     refreshDataRef.current = refreshData;
   }, [refreshData]);
@@ -44,7 +44,7 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
     if (rawCharacter && !character) {
       console.log('[useCharacterSheet] rawCharacter recebido, inicializando...');
       initialCharacterRef.current = rawCharacter;
-      
+
       const characterData = rawCharacter;
       const characterId = characterData?.id;
 
@@ -56,13 +56,13 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
 
       try {
         console.log(`[useCharacterSheet] Inicializando com ID: ${characterId}, Sistema: ${characterData?.rpg_system || 'null'}`);
-        
+
         const visitedSheets = JSON.parse(localStorage.getItem('visited_character_sheets') || '[]');
         const hasVisited = visitedSheets.includes(characterId);
         setIsFirstTime(!hasVisited);
-        
+
         const hasChosenSystem = characterData?.rpg_system !== null && characterData?.rpg_system !== undefined;
-        
+
         if (!hasChosenSystem) {
           console.log('[useCharacterSheet] Sistema não escolhido - mostrando seletor');
           setIsSelectorExpanded(true);
@@ -72,12 +72,12 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
           setIsSelectorExpanded(false);
           setIsSheetExpanded(true);
         }
-        
+
         setCharacter(characterData);
         setRpgSystem(characterData?.rpg_system || null);
         setIsInitialized(true);
         console.log('[useCharacterSheet] Inicialização concluída com sucesso');
-        
+
       } catch (error) {
         console.error('[useCharacterSheet] Erro na inicialização:', error);
         setIsInitialized(true);
@@ -90,12 +90,12 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
     if (!character) {
       return;
     }
-    
+
     console.log('[useCharacterSheet] Processando valores de atributos e skills');
-    
+
     let attributeCount = 0;
     let skillCount = 0;
-    
+
     let newAttributeValues = null;
     if (character.attributes && character.attributes.length > 0) {
       newAttributeValues = {};
@@ -106,7 +106,7 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
         }
       }
     }
-    
+
     let newSkillValues = null;
     if (character.skills && character.skills.length > 0) {
       newSkillValues = {};
@@ -117,36 +117,38 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
         }
       }
     }
-    
+
     let newYearZeroAttributeValues = null;
     if (character.yearzero_attributes && character.yearzero_attributes.length > 0) {
       newYearZeroAttributeValues = {};
       for (const attr of character.yearzero_attributes) {
         if (attr.attribute_id) {
           newYearZeroAttributeValues[attr.attribute_id] = attr.value || 0;
+          attributeCount++; // <-- AGORA ELE CONTA OS ATRIBUTOS DO YEAR ZERO
         }
       }
     }
-    
+
     let newYearZeroSkillValues = null;
     if (character.yearzero_skills && character.yearzero_skills.length > 0) {
       newYearZeroSkillValues = {};
       for (const skill of character.yearzero_skills) {
         if (skill.skill_id) {
           newYearZeroSkillValues[skill.skill_id] = skill.value || 0;
+          skillCount++; // <-- AGORA ELE CONTA AS SKILLS DO YEAR ZERO
         }
       }
     }
-    
+
     setCharacterValues({
       attributes: newAttributeValues,
       skills: newSkillValues,
       yearZeroAttributes: newYearZeroAttributeValues,
       yearZeroSkills: newYearZeroSkillValues
     });
-    
+
     console.log(`[useCharacterSheet] Valores processados: ${attributeCount} atributos, ${skillCount} skills`);
-    
+
   }, [character]);
 
   const managementFunctionsRef = useRef({
@@ -157,7 +159,7 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
       });
       if (isLoading) console.log(`[useCharacterSheet] Loading: ${key}`);
     },
-    
+
     handleApiError: (error, context) => {
       const errorMessage = error.response?.data?.error || error.message || `Erro ao ${context}`;
       console.error(`[useCharacterSheet] Erro em ${context}:`, errorMessage);
@@ -167,7 +169,7 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
       });
       return errorMessage;
     },
-    
+
     clearError: (context) => {
       setErrors(prev => {
         if (!prev[context]) return prev;
@@ -195,7 +197,7 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
 
   const handleSystemChange = useCallback(async (newSystem, api) => {
     console.log(`[useCharacterSheet] Mudando sistema para: ${newSystem}`);
-    
+
     if (newSystem === 'expand_selector') {
       setIsSelectorExpanded(true);
       setIsSheetExpanded(false);
@@ -216,12 +218,12 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
 
     setIsChangingSystem(true);
     managementFunctionsRef.current.clearError('systemChange');
-    
+
     try {
       setIsSelectorExpanded(false);
       setIsSheetExpanded(true);
       setRpgSystem(newSystem);
-      
+
       if (isFirstTime) {
         try {
           const visitedSheets = JSON.parse(localStorage.getItem('visited_character_sheets') || '[]');
@@ -234,13 +236,13 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
           console.error('[useCharacterSheet] Erro ao marcar ficha:', error);
         }
       }
-      
+
       const response = await api.put(`/character/${currentCharacterId}`, { rpg_system: newSystem });
-      
+
       if (newSystem === "year_zero") {
         try {
           await api.post("/yearzero/setup", { character_id: currentCharacterId });
-          
+
           // Re-fetch dos dados completos do personagem após o setup do Year Zero
           // O PUT foi feito antes do setup, então a resposta não inclui yearzero_attributes/skills
           const refreshedResponse = await api.get(`/character/${currentCharacterId}`);
@@ -258,7 +260,7 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
       }
 
       setIsChangingSystem(false);
-      
+
       // Usar dados completos da resposta da API (inclui attributes/skills vinculados)
       if (response?.data?.data) {
         console.log('[useCharacterSheet] Personagem atualizado com dados completos da API');
@@ -267,7 +269,7 @@ export const useCharacterSheet = (rawCharacter, refreshData) => {
         const updatedCharacter = { ...character, rpg_system: newSystem };
         setCharacter(updatedCharacter);
       }
-      
+
     } catch (error) {
       console.error(`[useCharacterSheet] Erro ao mudar sistema:`, error);
       setIsSelectorExpanded(true);

@@ -156,19 +156,15 @@ export function useNuvemFOV({
       socket.emit('tabletop:join', { tabletopId });
     };
 
-    if (!socket.connected) {
-      socket.on('connect', joinRoom);
-      socket.on('reconnect', joinRoom);
-      return;
+    // Socket.IO v4: 'connect' dispara no mount e em toda reconexão.
+    socket.on('connect', joinRoom);
+
+    if (socket.connected) {
+      joinRoom();
     }
-
-    joinRoom();
-
-    socket.on('reconnect', joinRoom);
 
     return () => {
       socket.off('connect', joinRoom);
-      socket.off('reconnect', joinRoom);
     };
   }, [socket, tabletopId]);
 

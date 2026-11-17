@@ -5,12 +5,12 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 
-import { 
-  Container, 
-  Button, 
-  Box, 
-  Typography, 
-  Alert, 
+import {
+  Container,
+  Button,
+  Box,
+  Typography,
+  Alert,
   CircularProgress,
   Collapse,
   useMediaQuery,
@@ -22,7 +22,7 @@ import { api } from '../../utils';
 import socket from '../../utils/socket';
 
 import {
-  Header, 
+  Header,
   Section
 } from '../../components';
 
@@ -34,7 +34,7 @@ import useModal from '../../hooks/useModal';
 import { prisma } from '../../database';
 
 // Importações da refatoração
-import { 
+import {
   useCharacterSheet,
   CharacterInfoSection,
   RPGSystemSelector,
@@ -113,8 +113,8 @@ export const getServerSideProps = async ({ params }) => {
     });
 
     // Auto-setup para Year Zero se necessário
-    if (character?.rpg_system === 'year_zero' && 
-        (!character.yearzero_attributes || character.yearzero_attributes.length === 0)) {
+    if (character?.rpg_system === 'year_zero' &&
+      (!character.yearzero_attributes || character.yearzero_attributes.length === 0)) {
       try {
         const baseUrl = process.env.NEXTAUTH_URL || 'http://localhost:3000';
         const setupResponse = await fetch(`${baseUrl}/api/yearzero/setup`, {
@@ -126,7 +126,7 @@ export const getServerSideProps = async ({ params }) => {
             character_id: characterId
           })
         });
-        
+
         if (setupResponse.ok) {
           const updatedCharacter = await prisma.character.findUnique({
             where: { id: characterId },
@@ -142,7 +142,7 @@ export const getServerSideProps = async ({ params }) => {
               feiticeiros_ataques: true
             }
           });
-          
+
           if (updatedCharacter) {
             character.yearzero_attributes = updatedCharacter.yearzero_attributes;
             character.yearzero_skills = updatedCharacter.yearzero_skills;
@@ -187,7 +187,7 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
   const router = useRouter();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
-  
+
   // Refs para controle de scroll
   const scrollPositionRef = useRef(0);
   const hasRestoredScrollRef = useRef(false);
@@ -216,7 +216,7 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
     };
 
     window.addEventListener('scroll', handleScroll);
-    
+
     return () => {
       window.removeEventListener('scroll', handleScroll);
       if (timeoutId) clearTimeout(timeoutId);
@@ -264,18 +264,18 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
   // Função personalizada para mudar sistema
   const handleSystemChange = useCallback(async (newSystem) => {
     console.log('[id.jsx] handleSystemChange otimizado chamado para:', newSystem);
-    
+
     const currentScroll = window.scrollY || document.documentElement.scrollTop;
     scrollPositionRef.current = currentScroll;
     pendingSystemChangeRef.current = newSystem;
     hasRestoredScrollRef.current = false;
     lastSystemChangeRef.current = Date.now();
-    
+
     console.log('[id.jsx] Scroll salvo antes da mudança:', currentScroll);
-    
+
     try {
       const result = await originalHandleSystemChange(newSystem, api);
-      
+
       console.log('[id.jsx] Mudanca de sistema concluida (dados ja atualizados pela API)');
       return result;
     } catch (error) {
@@ -293,7 +293,7 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
         hasRestored: hasRestoredScrollRef.current,
         timeSinceChange: Date.now() - lastSystemChangeRef.current
       });
-      
+
       const timer = setTimeout(() => {
         if (scrollPositionRef.current > 0) {
           console.log('[id.jsx] Restaurando scroll para:', scrollPositionRef.current);
@@ -305,7 +305,7 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
           console.log('[id.jsx] Scroll restaurado com sucesso após delay');
         }
       }, 300);
-      
+
       return () => clearTimeout(timer);
     }
   }, [isSheetExpanded, rpgSystem]);
@@ -334,11 +334,12 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
   const modals = createModals(useModal, handlers);
 
   // Adicionar yearZeroDiceModal aos handlers
+  // Adicionar yearZeroDiceModal aos handlers
   const enhancedHandlers = {
     ...handlers,
     handleYearZeroAttributeRoll: (attributeName, attributeValue, stressCount, stressSquares) => {
       if (!character?.id) return;
-      
+
       modals.yearZeroDiceModal.appear({
         characterId: character.id,
         baseDice: attributeValue,
@@ -347,12 +348,16 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
         attributeName: attributeName,
         skillName: '',
         character: character,
-        stressSquares: stressSquares
+        stressSquares: stressSquares,
+        onUpdate: (...args) => {
+          console.log('📥 [FICHA] Recebi atualização do modal!', args);
+          handlers.handleYearZeroUpdate(...args);
+        }
       });
     },
     handleYearZeroSkillRoll: (skillName, skillValue, stressCount, stressSquares) => {
       if (!character?.id) return;
-      
+
       const skillToAttributeMap = {
         "COMBATE CORPO A CORPO": "Força",
         "MAQUINÁRIO PESADO": "Força",
@@ -367,14 +372,14 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
         "COMANDO": "Empatia",
         "AJUDA MÉDICA": "Empatia"
       };
-      
+
       const relatedAttribute = skillToAttributeMap[skillName] || 'Força';
-      
-      const attribute = character.yearzero_attributes?.find(attr => 
+
+      const attribute = character.yearzero_attributes?.find(attr =>
         attr.attribute?.name === relatedAttribute
       );
       const attributeValue = attribute ? parseInt(attribute.value) || 0 : 0;
-      
+
       modals.yearZeroDiceModal.appear({
         characterId: character.id,
         baseDice: attributeValue,
@@ -383,7 +388,11 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
         attributeName: relatedAttribute,
         skillName: skillName,
         character: character,
-        stressSquares: stressSquares
+        stressSquares: stressSquares,
+        onUpdate: (...args) => {
+          console.log('📥 [FICHA] Recebi atualização do modal!', args);
+          handlers.handleYearZeroUpdate(...args);
+        }
       });
     }
   };
@@ -427,8 +436,8 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
         <Alert severity="error" sx={{ mt: 2 }}>
           {serverError || 'Personagem não encontrado'}
         </Alert>
-        <Button 
-          variant="contained" 
+        <Button
+          variant="contained"
           sx={{ mt: 2 }}
           onClick={() => {
             router.push('/dashboard');
@@ -439,7 +448,7 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
       </Box>
     );
   }
-  
+
   // Renderização principal
   return (
     <>
@@ -450,10 +459,10 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
 
       <Header />
 
-      <Container 
-        maxWidth="lg" 
-        sx={{ 
-          py: 2, 
+      <Container
+        maxWidth="lg"
+        sx={{
+          py: 2,
           px: { xs: 1, sm: 2, md: 3 },
           minHeight: '100vh'
         }}
@@ -461,9 +470,9 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
       >
         {/* Alertas de erro */}
         {Object.keys(errors).map(errorKey => (
-          <Alert 
-            key={errorKey} 
-            severity="error" 
+          <Alert
+            key={errorKey}
+            severity="error"
             sx={{ mb: 2 }}
             onClose={() => {
               clearError(errorKey);
@@ -481,7 +490,15 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
             changePictureModal={modals.changePictureModal}
             loadingStates={loadingStates}
             handleCharacterInfoSubmit={enhancedHandlers.handleCharacterInfoSubmit}
-            refreshData={refreshData}
+            refreshData={(updatedCharacter) => {
+              // 1. ATUALIZAÇÃO OTIMISTA: Se o modal enviou a foto nova, atualiza a tela na hora!
+              if (updatedCharacter) {
+                setCharacter(prev => ({ ...prev, ...updatedCharacter }));
+              }
+
+              // 2. Sincroniza com o servidor em background
+              refreshData();
+            }}
           />
         </Section>
 
@@ -499,9 +516,9 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
         {/* Ficha do sistema selecionado */}
         {isSheetExpanded && (
           <Box sx={{ mt: 3 }}>
-            <Box sx={{ 
-              display: 'flex', 
-              alignItems: 'center', 
+            <Box sx={{
+              display: 'flex',
+              alignItems: 'center',
               justifyContent: 'space-between',
               mb: 3,
               p: 2,
@@ -518,7 +535,7 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
             </Box>
 
             {rpgSystem === 'year_zero' ? (
-              <YearZeroSheet 
+              <YearZeroSheet
                 character={character}
                 attributes={character.yearzero_attributes?.map(attr => ({
                   name: attr.attribute?.name,
@@ -529,10 +546,10 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
                   year_zero_value: yearZeroSkillValues[skill.skill_id] || skill.value || 0
                 })) || []}
                 onUpdate={enhancedHandlers.handleYearZeroUpdate}
-                onAttributeRoll={(attributeName, attributeValue, stressCount, stressSquares) => 
+                onAttributeRoll={(attributeName, attributeValue, stressCount, stressSquares) =>
                   enhancedHandlers.handleYearZeroAttributeRoll(attributeName, attributeValue, stressCount, stressSquares)
                 }
-                onSkillRoll={(skillName, skillValue, stressCount, stressSquares) => 
+                onSkillRoll={(skillName, skillValue, stressCount, stressSquares) =>
                   enhancedHandlers.handleYearZeroSkillRoll(skillName, skillValue, stressCount, stressSquares)
                 }
                 onQuickHeal={(amount) => enhancedHandlers.handleQuickHealthChange(amount, 'heal')}
@@ -542,7 +559,7 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
                 isMobile={isMobile}
               />
             ) : rpgSystem === 'feiticeiros' ? (
-              <FeiticeirosSheet 
+              <FeiticeirosSheet
                 character={character}
                 onUpdate={enhancedHandlers.handleFeiticeirosUpdate}
                 onQuickHeal={(amount) => enhancedHandlers.handleQuickHealthChange(amount, 'heal')}
@@ -586,7 +603,7 @@ function CharacterSheet({ rawCharacter, error: serverError }) {
                 characterName: character.name
               });
             }}
-            sx={{ 
+            sx={{
               px: isMobile ? 3 : 4,
               py: isMobile ? 1.5 : 2
             }}

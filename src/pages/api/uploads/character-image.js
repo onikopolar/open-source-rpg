@@ -1,120 +1,82 @@
-// Arquivo: src/pages/api/uploads/character-image.js
-// Versão: 2.0.0 - MAJOR: Conversão para base64 e salvamento direto no banco
-
+// src/pages/api/uploads/character-image.js
 import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
 import { prisma } from '../../../../database';
 
-// Configurar multer apenas para processar multipart (não salvar em disco)
-const upload = multer({
-  storage: multer.memoryStorage(), // Usar memoryStorage em vez de diskStorage
-  limits: {
-    fileSize: 5 * 1024 * 1024, // 5MB
+// Garante que a pasta existe
+const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'characters');
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, uploadDir);
   },
+  filename: function (req, file, cb) {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const ext = path.extname(file.originalname) || '.png';
+    cb(null, `${uniqueSuffix}${ext}`);
+  }
 });
 
-// Middleware para processar multipart/form-data
+const upload = multer({
+  storage: storage,
+  limits: { fileSize: 5 * 1024 * 1024 }
+});
+
 export const config = {
   api: {
-    bodyParser: false, // IMPORTANTE: Desabilitar bodyParser padrão
+    bodyParser: false,
   },
 };
 
-// Função handler principal
 export default async function handler(req, res) {
-  console.log('[API Upload] Recebendo requisição de upload - Modo base64');
-
   if (req.method !== 'POST') {
-    console.log('[API Upload] Método não permitido:', req.method);
     return res.status(405).json({ error: 'Método não permitido' });
   }
 
-  // Configurar o multer para processar campos normais E arquivos
-  const uploadMiddleware = upload.single('image');
-  
-  uploadMiddleware(req, res, async (err) => {
-    if (err) {
-      console.error('[API Upload] Erro no upload:', err);
-      return res.status(500).json({ error: 'Erro ao processar upload: ' + err.message });
+  try {
+    // Transforma o Multer em Promise para o Next.js esperar ele terminar
+    await new Promise((resolve, reject) => {
+      upload.single('image')(req, res, (err) => {
+        if (err) reject(err);
+        else resolve(true);
+      });
+    });
+
+    const characterId = req.body.characterId;
+    const type = req.body.type;
+
+    if (!characterId || !type) {
+      return res.status(400).json({ error: 'characterId e type são obrigatórios' });
     }
 
-    try {
-      console.log('[API Upload] Upload concluído:', {
-        fileSize: req.file?.size,
-        fileType: req.file?.mimetype,
-        body: req.body,
-        characterId: req.body?.characterId,
-        type: req.body?.type
-      });
-
-      const characterId = req.body.characterId;
-      const type = req.body.type;
-
-      if (!characterId || !type) {
-        console.error('[API Upload] Dados incompletos:', { characterId, type });
-        return res.status(400).json({ error: 'characterId e type são obrigatórios' });
-      }
-
-      if (!req.file) {
-        console.error('[API Upload] Nenhum arquivo recebido');
-        return res.status(400).json({ error: 'Nenhuma imagem enviada' });
-      }
-
-      // Validar tipo (deve ser 'standard' ou 'injured')
-      if (type !== 'standard' && type !== 'injured') {
-        console.error('[API Upload] Tipo inválido:', type);
-        return res.status(400).json({ error: 'Tipo deve ser "standard" ou "injured"' });
-      }
-
-      // Converter buffer para base64
-      const base64Image = req.file.buffer.toString('base64');
-      const mimeType = req.file.mimetype;
-      const dataURL = `data:${mimeType};base64,${base64Image}`;
-      
-      console.log('[API Upload] Imagem convertida:', {
-        base64Length: base64Image.length,
-        mimeType: mimeType,
-        dataURLLength: dataURL.length
-      });
-
-      // Determinar campos para atualização
-      const imageField = type === 'standard' ? 'standard_character_image' : 'injured_character_image';
-      const mimeField = type === 'standard' ? 'standard_image_mime' : 'injured_image_mime';
-      const urlField = type === 'standard' ? 'standard_character_picture_url' : 'injured_character_picture_url';
-
-      console.log('[API Upload] Atualizando personagem no banco:', { 
-        characterId, 
-        type,
-        imageField,
-        mimeField
-      });
-
-      // Atualizar o personagem no banco de dados
-      const updateData = {
-        [imageField]: dataURL,
-        [mimeField]: mimeType,
-        [urlField]: null // Limpar URL externa se existir
-      };
-
-      await prisma.character.update({
-        where: { id: parseInt(characterId) },
-        data: updateData
-      });
-
-      console.log(`[API Upload] Imagem ${type} salva como base64 no banco para personagem ${characterId}`);
-      console.log(`[API Upload] Tamanho do base64: ${base64Image.length} caracteres`);
-
-      // Retornar sucesso com a URL de dados (data URL)
-      res.status(200).json({ 
-        success: true, 
-        url: dataURL, // Retorna a data URL completa
-        message: 'Imagem convertida para base64 e salva no banco de dados',
-        base64Length: base64Image.length,
-        mimeType: mimeType
-      });
-
-    } catch (error) {
-      console.error('[API Upload] Erro ao salvar imagem:', error);
-      res.status(500).json({ error: 'Erro interno do servidor: ' + error.message });
+    if (!req.file) {
+      return res.status(400).json({ error: 'Nenhuma imagem enviada' });
     }
-  });
+
+    const imageUrl = `/uploads/characters/${req.file.filename}`;
+
+    const urlField = type === 'standard' ? 'standard_character_picture_url' : 'injured_character_picture_url';
+    const imageField = type === 'standard' ? 'standard_character_image' : 'injured_character_image';
+    const mimeField = type === 'standard' ? 'standard_image_mime' : 'injured_image_mime';
+
+    await prisma.character.update({
+      where: { id: parseInt(characterId) },
+      data: {
+        [urlField]: imageUrl,
+        [imageField]: null,
+        [mimeField]: null
+      }
+    });
+
+    console.log(`[API Upload] Imagem ${type} salva em disco: ${imageUrl}`);
+    return res.status(200).json({ success: true, url: imageUrl });
+
+  } catch (error) {
+    console.error('[API Upload] Erro ao salvar:', error);
+    return res.status(500).json({ error: 'Erro interno do servidor' });
+  }
 }

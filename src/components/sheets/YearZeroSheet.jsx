@@ -179,11 +179,16 @@ function YearZeroSheet({
     callbacksRef.current = {
       onAttributeRoll: (name, value) => {
         if (onAttributeRoll) {
+          console.log('[DEBUG stress]', {
+            raw: character?.stress_squares,
+            tipo: typeof character?.stress_squares,
+            isArray: Array.isArray(character?.stress_squares),
+          });
           const stressSquares = character?.stress_squares ?
             JSON.parse(character.stress_squares) :
             Array(10).fill(false);
           const stressCount = stressSquares.filter(square => square).length;
-
+          console.log('[DEBUG stress] parsed:', stressSquares, 'count:', stressCount);
           onAttributeRoll(name, value, stressCount, stressSquares);
         }
       },
@@ -225,6 +230,9 @@ function YearZeroSheet({
       const skillValues = Object.values(config.skills).map(skillName =>
         getSkillValue(skills, skillName, [])
       );
+
+      // ADICIONE ESTE LOG AQUI:
+      console.log(`[FICHA] Atributo: ${attributeName}, Valor recebido: ${attributeValue}`);
 
       return (
         <AttributeWithSkills

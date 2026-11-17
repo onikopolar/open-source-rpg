@@ -547,20 +547,6 @@ export function PastaVisual({
         inputRef={inputRef}
       />
 
-      {isHovered && !estaRenomeando && (
-        <MoreVertIcon
-          style={{
-            position: 'absolute',
-            bottom: '8px',
-            right: '8px',
-            fontSize: '18px',
-            color: '#a0a8b8',
-            cursor: 'context-menu',
-            transition: 'color 0.2s ease',
-            opacity: 0.8
-          }}
-        />
-      )}
     </div>
   );
 }

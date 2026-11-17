@@ -11,8 +11,8 @@ interface HistoricoTokensProps {
   tokensState: Token[];
   tokensRef: { current: Token[] };
   despacharUI: (action: any) => void;
-  setTokensDirect: (tokens: Token[]) => void;
-  atualizarToken: (tokenId: string, dados: any) => Promise<any>;
+  setTokensDirect: React.Dispatch<React.SetStateAction<Token[]>>;
+  atualizarToken: (tokenId: string, dados: any, expectedUpdatedAt?: string) => Promise<any>;
   emitirTokenMoved: (tokenId: string, dados: any) => void;
   emitirTokenCreated: (token: Token) => void;
   emitirTokenDeleted: (tokenId: string) => void;
@@ -20,6 +20,7 @@ interface HistoricoTokensProps {
   emitirTokenLockChanged: (tokenId: string, bloqueado: boolean) => void;
   emitirTokenInverted: (tokenId: string, invertido: boolean) => void;
   emitirTokenZIndexChanged: (tokenId: string, zIndex: number) => void;
+
 }
 
 export function useHistoricoTokens({
@@ -55,6 +56,7 @@ export function useHistoricoTokens({
   const emOperacaoRef = useRef<boolean>(false);
   const estadoInicialArrastoRef = useRef<Token[] | null>(null);
   const emCapturaArrastoRef = useRef<boolean>(false);
+  const pendingMutationsRef = useRef<Map<string, Promise<any>>>(new Map());
 
   useEffect(() => {
     if (tokensState.length > 0 && tokensHistorico.length === 0) {
@@ -117,7 +119,7 @@ export function useHistoricoTokens({
       }
     });
   }, [socket, isMaster, emitirTokenMoved, emitirTokenCreated, emitirTokenDeleted,
-      emitirTokenVisibilityChanged, emitirTokenLockChanged, emitirTokenInverted, emitirTokenZIndexChanged]);
+    emitirTokenVisibilityChanged, emitirTokenLockChanged, emitirTokenInverted, emitirTokenZIndexChanged]);
 
   const handleUndo = useCallback(() => {
     console.log("[DEBUG] handleUndo chamado");
@@ -196,12 +198,53 @@ export function useHistoricoTokens({
     }
   }, [isMaster, tokensRef, pushTokensHistory]);
 
-  const atualizarTokenComHistorico = useCallback(async (tokenId: string, dados: any) => {
-    if (typeof tokenId === 'string' && tokenId.startsWith('temp-')) return null;
-    const resultado = await atualizarToken(tokenId, dados);
-    capturarAcaoDiscreta('Atualização de token');
-    return resultado;
-  }, [atualizarToken, capturarAcaoDiscreta]);
+  const atualizarTokenComHistorico = useCallback(async (tokenId: string, dados: any, _hint?: string) => {
+    if (typeof tokenId === 'string' && tokenId.startsWith('temp-')) {
+      return { ok: true, data: null };
+    }
+
+    const prevPromise = pendingMutationsRef.current.get(tokenId) ?? Promise.resolve();
+
+    const nextPromise = prevPromise.then(async () => {
+      // Lê updatedAt FRESCO do ref no momento da execução.
+      // Se uma mutação anterior deste mesmo token bumpou a versão,
+      // já pegamos a nova — sem race condition.
+      const currentToken = tokensRef.current.find(
+        (t: Token) => t.id === tokenId || t.tokenId === tokenId
+      );
+      const expectedUpdatedAt = currentToken?.updatedAt;
+
+      const resultado = await atualizarToken(tokenId, dados, expectedUpdatedAt);
+
+      if (resultado?.ok) {
+        if (resultado.data?.updatedAt) {
+          setTokensDirect((prev: Token[]) => prev.map((t: Token) =>
+            (t.id === tokenId || t.tokenId === tokenId)
+              ? { ...t, updatedAt: resultado.data.updatedAt }
+              : t
+          ));
+        }
+        capturarAcaoDiscreta('Atualização de token');
+      } else if (resultado?.code === 'STALE_WRITE' && resultado.current) {
+        // Versão do servidor diverge: aplica o estado real.
+        // A próxima mutação da fila já vai ler esse updatedAt fresco.
+        setTokensDirect((prev: Token[]) => prev.map((t: Token) =>
+          (t.id === tokenId || t.tokenId === tokenId)
+            ? { ...t, ...resultado.current }
+            : t
+        ));
+      }
+
+      return resultado;
+    }).finally(() => {
+      if (pendingMutationsRef.current.get(tokenId) === nextPromise) {
+        pendingMutationsRef.current.delete(tokenId);
+      }
+    });
+
+    pendingMutationsRef.current.set(tokenId, nextPromise);
+    return nextPromise;
+  }, [tokensRef, atualizarToken, setTokensDirect, capturarAcaoDiscreta]);
 
   const emitirTokenMovedComHistorico = useCallback((tokenId: string, dados: any) => {
     if (typeof tokenId === 'string' && tokenId.startsWith('temp-')) return;

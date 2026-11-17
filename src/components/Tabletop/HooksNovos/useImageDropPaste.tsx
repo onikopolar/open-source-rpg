@@ -98,10 +98,11 @@ function base64paraBlob(base64: string): Blob {
   return new Blob([buffer], { type: mime });
 }
 
-async function uploadImagem(blobOrFile: Blob | File): Promise<string> {
+async function uploadImagem(blobOrFile: Blob | File, fileName: string = 'image.png'): Promise<string> {
   const formData = new FormData();
-  formData.append('file', blobOrFile);
-  formData.append('imagem', blobOrFile);
+  // O 3º parâmetro define o nome real do arquivo no servidor
+  formData.append('file', blobOrFile, fileName);
+  formData.append('imagem', blobOrFile, fileName);
 
   const response = await fetch('/api/upload/token', {
     method: 'POST',
@@ -132,28 +133,31 @@ export function useImageDropPaste({
     try {
       const blobUrl = URL.createObjectURL(file);
 
-      const [dimensoes, base64Original, imageUrlOriginal] = await Promise.all([
+      // 1. Apenas LÊ a imagem e o base64, SEM fazer upload ainda
+      const [dimensoes, base64Original] = await Promise.all([
         obterDimensoesImagem(blobUrl).finally(() => URL.revokeObjectURL(blobUrl)),
         blobParaBase64(file),
-        uploadImagem(file).catch(() => null),
       ]);
 
       let { largura, altura } = dimensoes;
       let base64 = base64Original;
-      let imageUrl = imageUrlOriginal;
       let mimeType = file.type || 'image/png';
 
+      // 2. Se precisar redimensionar, redimensiona o base64 primeiro
       if (largura > MAX_DIMENSION || altura > MAX_DIMENSION) {
         const redimensionada = await redimensionarSeNecessario(base64, largura, altura, mimeType);
         base64 = redimensionada.base64;
         largura = redimensionada.largura;
         altura = redimensionada.altura;
         mimeType = redimensionada.mimeType;
-
-        const blobRedimensionado = base64paraBlob(base64);
-        imageUrl = await uploadImagem(blobRedimensionado).catch(() => imageUrlOriginal);
       }
 
+      // 3. Só agora, com a imagem no tamanho FINAL, faz o upload ÚNICO
+      const blobFinal = base64paraBlob(base64);
+      const extensao = mimeType === 'image/jpeg' ? '.jpg' : '.png';
+      const nomeArquivo = (nome || 'token') + extensao;
+      
+      const imageUrl = await uploadImagem(blobFinal, nomeArquivo).catch(() => null);
       const rect = containerRef.current?.getBoundingClientRect();
       const clientX = posicaoTela?.clientX ?? (rect ? rect.left + rect.width / 2 : 400);
       const clientY = posicaoTela?.clientY ?? (rect ? rect.top + rect.height / 2 : 300);
@@ -177,7 +181,6 @@ export function useImageDropPaste({
         oculto: false,
         bloqueado: false,
         imageUrl: imageUrl,
-        imageBase64: base64,
         mimeType: mimeType,
         parentId: '__direct__',
         zIndex: 999999,

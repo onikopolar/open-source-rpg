@@ -33,14 +33,27 @@ export function desenharBordaDeArrasto(
   largura: number,
   altura: number,
   nomeUsuario: string,
-  cor: string = 'rgba(255, 215, 0, 0.8)'
+  cor: string = 'rgba(255, 215, 0, 0.8)',
+  rotacao: number = 0
 ): void {
   ctx.save();
   ctx.strokeStyle = cor;
   ctx.lineWidth = 6;
   ctx.shadowColor = cor;
   ctx.shadowBlur = 10;
+
+  // Só o retângulo gira; a etiqueta fica reta
+  ctx.save();
+  if (rotacao) {
+    const cx = x + largura / 2;
+    const cy = y + altura / 2;
+    ctx.translate(cx, cy);
+    ctx.rotate(anguloRotacaoCanvas(rotacao, 'selecao'));
+    ctx.translate(-cx, -cy);
+  }
   ctx.strokeRect(x - 6, y - 6, largura + 12, altura + 12);
+  ctx.restore();
+
   ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
   ctx.fillRect(x + (largura / 2) - 40, y - 30, 80, 20);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
@@ -58,6 +71,7 @@ export function desenharFallbackToken(
   zoomAtual: number,
   nomeToken: string
 ): void {
+  ctx.save();
   ctx.fillStyle = 'rgba(100, 100, 100, 0.7)';
   ctx.fillRect(x, y, 50 * zoomAtual, 50 * zoomAtual);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
@@ -67,6 +81,7 @@ export function desenharFallbackToken(
   if (nomeToken) {
     ctx.fillText(nomeToken, x + (50 * zoomAtual) / 2, y + (50 * zoomAtual) / 2);
   }
+  ctx.restore();
 }
 
 export function desenharSelecao(
@@ -101,6 +116,7 @@ export function desenharSelecao(
   ctx.strokeStyle = 'rgba(0, 123, 255, 0.9)';
   ctx.lineWidth = 3;
   ctx.setLineDash([]);
+
   ctx.strokeRect(x, y, width, height);
   const tamanhoCanto = 8;
   ctx.fillStyle = 'rgba(0, 123, 255, 0.9)';

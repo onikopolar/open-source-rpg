@@ -1,11 +1,16 @@
 /**
  * scripts/dev.js
- * Inicia o Cloudflare Tunnel + servidor de desenvolvimento.
+ * Inicia o servidor de desenvolvimento (Next.js + Socket.io).
+ *
+ * O Cloudflare Tunnel é gerenciado como SERVIÇO do Windows (cloudflared.exe).
+ * Este script NÃO sobe o túnel se ele já estiver rodando — apenas detecta
+ * e reaproveita. Se não estiver rodando, cai no fallback de subir manualmente.
+ *
  * Domínio: https://open-source-rpg.oniko.org
  *
- * Configuração no .env:
- *   CLOUDFLARE_TUNNEL_NAME=nome-do-tunel   (opcional — auto-detecta)
- *   CLOUDFLARE_TUNNEL_TOKEN=eyJ...          (obrigatório para túnel nomeado)
+ * Configuração no .env (opcional):
+ *   CLOUDFLARE_TUNNEL_NAME=nome-do-tunel   (auto-detecta se não informado)
+ *   CLOUDFLARE_TUNNEL_TOKEN=eyJ...          (só se for túnel gerenciado via Dashboard)
  *
  * Ctrl+C mata todos os processos corretamente.
  */
@@ -13,6 +18,7 @@ require('dotenv').config();
 const { execSync, spawn } = require('child_process');
 const path = require('path');
 const os = require('os');
+const fs = require('fs');
 
 const TUNNEL_PORT = 3000;
 const SOCKET_PORT = parseInt(process.env.SOCKET_PORT || '3001', 10);
@@ -29,7 +35,6 @@ function cleanup() {
   for (const child of children) {
     try { child.kill('SIGTERM'); } catch (_) { /* já morreu */ }
   }
-  // Dá um tempo e força SIGKILL se ainda estiver vivo
   setTimeout(() => {
     for (const child of children) {
       try { child.kill('SIGKILL'); } catch (_) { /* já morreu */ }
@@ -62,18 +67,16 @@ function isCloudflaredInstalled() {
 }
 
 /**
- * Tenta detectar automaticamente o nome do túnel Cloudflare.
- * 1. Verifica CLOUDFLARE_TUNNEL_NAME no ambiente
- * 2. Tenta `cloudflared tunnel list` e pega o primeiro túnel ativo
- * 3. Fallback: usa quick tunnel (--url)
+ * Detecta automaticamente o nome do túnel Cloudflare.
+ * 1. CLOUDFLARE_TUNNEL_NAME no ambiente
+ * 2. `cloudflared tunnel list` (primeiro túnel da lista)
+ * 3. Fallback: DEFAULT_TUNNEL_NAME
  */
 function detectTunnelName() {
-  // Prioridade: variável de ambiente
   if (process.env.CLOUDFLARE_TUNNEL_NAME) {
     return process.env.CLOUDFLARE_TUNNEL_NAME;
   }
 
-  // Tenta detectar via `cloudflared tunnel list`
   try {
     const output = execSync('cloudflared tunnel list', {
       encoding: 'utf-8',
@@ -81,30 +84,27 @@ function detectTunnelName() {
       timeout: 5000,
     });
 
-    // Saída típica (colunas fixas):
-    // ID                                    NAME              CREATED              CONNECTIONS
-    // f3e07e51-...-f8fd4536d26f           Brasil RD Oficial 2024-01-01T00:00:00Z 1xAMS
     const lines = output.trim().split('\n');
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i].trim();
       if (!line) continue;
-      // Procura: UUID (36 chars) + espaços + nome + espaços + data ISO
       const match = line.match(/^([a-f0-9-]{36})\s+(.+?)\s+(\d{4}-\d{2}-\d{2}T)/);
       if (match) {
         return match[2].trim();
       }
     }
   } catch {
-    // `cloudflared tunnel list` falhou — provavelmente sem cert
+    // sem cert ou sem rede — ignora
   }
 
-  // Fallback: usa o túnel padrão do projeto
   return DEFAULT_TUNNEL_NAME;
 }
 
+/**
+ * Verifica se o cloudflared está rodando (serviço ou processo manual).
+ */
 function isTunnelRunning() {
   try {
-    // Verifica se há processo cloudflared rodando
     const cmd = isWindows()
       ? 'tasklist /FI "IMAGENAME eq cloudflared.exe" 2>NUL'
       : 'pgrep -f cloudflared';
@@ -164,13 +164,10 @@ function startSocketServer() {
 function startTunnel(tunnelName, token) {
   let args;
   if (token) {
-    // Túnel nomeado com token
     args = ['tunnel', 'run', '--token', token];
   } else if (tunnelName) {
-    // Túnel nomeado (precisa de credentials file em ~/.cloudflared/)
     args = ['tunnel', 'run', tunnelName];
   } else {
-    // Quick tunnel (temporário, URL trycloudflare.com)
     args = ['tunnel', '--url', `http://localhost:${TUNNEL_PORT}`];
   }
 
@@ -181,9 +178,11 @@ function startTunnel(tunnelName, token) {
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env },
   });
-  // Redireciona logs do cloudflared para arquivo (evita poluir o terminal)
-  const fs = require('fs');
-  const logStream = fs.createWriteStream(path.join(__dirname, '..', '.cloudflared.log'), { flags: 'a' });
+
+  const logStream = fs.createWriteStream(
+    path.join(__dirname, '..', '.cloudflared.log'),
+    { flags: 'a' }
+  );
   tunnel.stdout.pipe(logStream);
   tunnel.stderr.pipe(logStream);
   children.push(tunnel);
@@ -232,14 +231,18 @@ if (tunnelToken) {
   console.log(`[dev]  Túnel detectado: "${tunnelName}"`);
 } else {
   console.log('[dev]   Nenhum túnel nomeado encontrado. Usando quick tunnel (URL temporária).');
-  console.log('[dev]    Para usar um túnel permanente, configure CLOUDFLARE_TUNNEL_TOKEN no .env');
 }
 
 console.log('[dev] Verificando Cloudflare Tunnel...');
 
-// Sempre inicia o tunel e servidores — cloudflared gerencia replicas
-console.log('[dev]  Iniciando tunel + servidores...');
-startTunnel(tunnelName, tunnelToken);
+if (isTunnelRunning()) {
+  console.log('[dev]  cloudflared já rodando (serviço) — usando tunnel existente.');
+  console.log(`[dev]  Acesse: https://${DOMAIN}`);
+} else {
+  console.log('[dev]  Nenhum cloudflared ativo — iniciando tunel...');
+  startTunnel(tunnelName, tunnelToken);
+}
+
 setTimeout(() => {
   startSocketServer();
   startServer();

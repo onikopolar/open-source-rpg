@@ -28,6 +28,7 @@ interface PeerState {
   makingOffer: boolean;
   ignoreOffer: boolean;
   polite: boolean;
+  pendingCandidates: RTCIceCandidateInit[];
 }
 
 /**
@@ -91,6 +92,7 @@ export class PeerManager {
       makingOffer: false,
       ignoreOffer: false,
       polite: this.isPolite(peerId),
+      pendingCandidates: [],
     });
 
     return channel;
@@ -214,6 +216,7 @@ export class PeerManager {
             makingOffer: false,
             ignoreOffer: false,
             polite: this.isPolite(fromUserId),
+            pendingCandidates: [],
           };
           this.peers.set(fromUserId, peer);
         }
@@ -233,6 +236,15 @@ export class PeerManager {
           await peer.connection.setRemoteDescription(
             new RTCSessionDescription(offer)
           );
+
+          for (const c of peer.pendingCandidates) {
+            try {
+              await peer.connection.addIceCandidate(new RTCIceCandidate(c));
+            } catch (iceErr) {
+              this.callbacks.onError(fromUserId, iceErr as Error);
+            }
+          }
+          peer.pendingCandidates = [];
 
           // Só cria answer se não for oferta duplicada
           if (peer.connection.signalingState !== 'stable') {
@@ -265,6 +277,15 @@ export class PeerManager {
           await peer.connection.setRemoteDescription(
             new RTCSessionDescription(answer)
           );
+          for (const c of peer.pendingCandidates) {
+            try {
+              await peer.connection.addIceCandidate(new RTCIceCandidate(c));
+            } catch (iceErr) {
+              this.callbacks.onError(fromUserId, iceErr as Error);
+            }
+          }
+          peer.pendingCandidates = [];
+
         } catch (err) {
           p2pLog.warn('PEER', `Erro ao processar answer de ${fromUserId.slice(0, 8)}: ${(err as Error).message}`);
           // Não propaga erro — é esperado em colisões de glare
@@ -276,12 +297,27 @@ export class PeerManager {
         const peer = this.peers.get(fromUserId);
         if (!peer) return;
 
+        // Se a descrição remota ainda não foi definida, o navegador não sabe
+        // o que fazer com o candidato (gera o erro 'Unknown ufrag').
+        // Guardamos no balde até a oferta/resposta chegar.
+        if (!peer.connection.remoteDescription) {
+          peer.pendingCandidates.push(candidate);
+          return;
+        }
         try {
           await peer.connection.addIceCandidate(
             new RTCIceCandidate(candidate)
           );
         } catch (err) {
-          this.callbacks.onError(fromUserId, err as Error);
+          const msg = (err as Error).message || '';
+          // Se o navegador não reconhece o 'ufrag', significa que o candidato
+          // pertence a uma nova negociação (ICE restart) que ainda não foi
+          // processada. Guardamos no balde em vez de estourar erro.
+          if (msg.includes('Unknown ufrag') || msg.includes('OperationError')) {
+            peer.pendingCandidates.push(candidate);
+          } else {
+            this.callbacks.onError(fromUserId, err as Error);
+          }
         }
       },
     });

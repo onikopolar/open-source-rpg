@@ -20,11 +20,16 @@ export default async function handler(req, res) {
 
   if (req.method === 'POST') {
     try {
-      const {
+      let {
         tokenId, nome, x, y, escala, larguraOriginal, alturaOriginal,
         invertido, oculto, bloqueado, rotacao, imageUrl, imageBase64, mimeType,
         parentId
       } = req.body;
+
+      // FAXINA DE BANCO DE DADOS:
+      // Ignoramos o imageBase64 recebido para não inflar o banco.
+      // A imagem já está salva no disco e sua URL está em imageUrl.
+      imageBase64 = null; 
 
       // Token direto (arrastado/colado, nao veio da biblioteca):
       // parentId='__direct__' -> self-reference para satisfazer a FK

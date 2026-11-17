@@ -172,7 +172,7 @@ function TokenDesign({
       if (!modalRef?.current) return;
       DragDropSystem.registerZone('BibliotecaRaiz', modalRef.current, {
         onJsonDrop: (dados: any) => {
-      console.log('[DEBUG] onJsonDrop raiz recebeu:', dados);
+          console.log('[DEBUG] onJsonDrop raiz recebeu:', dados);
           if (!dados.id) return;
           setBibliotecaTokens((prev: any[]) => {
             // Remove o item de qualquer lugar (raiz ou pastas) e depois adiciona à raiz
@@ -239,7 +239,7 @@ function TokenDesign({
   };
 
   const handleCriarSubPasta = (tokenArrastado: any, tokenDestino: any, pastaPaiId: string | null) => {
-      console.log('[DEBUG] handleCriarSubPasta:', tokenArrastado, tokenDestino, pastaPaiId);
+    console.log('[DEBUG] handleCriarSubPasta:', tokenArrastado, tokenDestino, pastaPaiId);
     const novaSubPasta = {
       id: `pasta-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       tipo: "pasta",
@@ -261,7 +261,7 @@ function TokenDesign({
   };
 
   const fazerDropTokenSobreToken = (e: React.DragEvent, tokenDestino: any, pastaPaiId: string | null) => {
-      console.log('[DEBUG] fazerDropTokenSobreToken:', tokenDestino, pastaPaiId);
+    console.log('[DEBUG] fazerDropTokenSobreToken:', tokenDestino, pastaPaiId);
     e.preventDefault();
     setDragOverItem(null);
     if (criandoSubPasta) return;
@@ -281,7 +281,7 @@ function TokenDesign({
   };
 
   const fazerDropSobrePasta = (e: React.DragEvent, pastaDestino: any, pastaPaiId: string | null) => {
-      console.log('[DEBUG] fazerDropSobrePasta:', pastaDestino, pastaPaiId);
+    console.log('[DEBUG] fazerDropSobrePasta:', pastaDestino, pastaPaiId);
     e.preventDefault();
     try {
       const dados = JSON.parse(e.dataTransfer.getData('application/json'));
@@ -423,7 +423,13 @@ function TokenDesign({
     const itensOrdenados = [...subPastas, ...tokens];
 
     return (
-      <Box ref={pastaModalRef} sx={{ ...PANEL_SX, zIndex: 101 }}>
+      <Box
+        ref={pastaModalRef}
+        onMouseDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+        onWheel={(e) => e.stopPropagation()}
+        sx={{ ...PANEL_SX, zIndex: 101 }}
+      >
         <Box sx={HEADER_SX}>
           <Button onClick={voltarPasta} variant="text" sx={{ minWidth: 'auto', color: '#a0a8b8', fontSize: 18, p: 0.5, '&:hover': { color: '#fff' } }}>
             {'<'}
@@ -482,8 +488,14 @@ function TokenDesign({
     switch (activeTab) {
       case 0: {
         const itensRaiz = buscarItensPorPastaPai(null);
-        const pastas = itensRaiz.filter((item: any) => item.tipo === "pasta");
-        const tokens = itensRaiz.filter((item: any) => item.tipo === "token");
+
+        // 🛡️ FILTRO ANTI-DUPLICAÇÃO
+        const itensUnicos = Array.from(
+          new Map(itensRaiz.map(item => [item.id, item])).values()
+        );
+
+        const pastas = itensUnicos.filter((item: any) => item.tipo === "pasta");
+        const tokens = itensUnicos.filter((item: any) => item.tipo === "token");
         const itensOrdenados = [...pastas, ...tokens];
 
         if (itensRaiz.length === 0) {
@@ -715,10 +727,14 @@ function TokenDesign({
       <Box
         ref={modalRef}
         onClick={handleModalClick}
+        onMouseDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+        onWheel={(e) => e.stopPropagation()}
         sx={{
           ...PANEL_SX,
           pointerEvents: isOpen ? 'auto' : 'none',
           zIndex: 100,
+          // ...
           transform: isOpen ? 'translateX(0)' : 'translateX(calc(-100% - 20px))',
           opacity: isOpen ? 1 : 0,
           transition: 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease',

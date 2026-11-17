@@ -3,7 +3,7 @@ import { getCorSheet } from '../../TabletopDesign';
 
 // Tipos temporários (substituir quando os tipos reais estiverem disponíveis)
 type Token = any;
-type TokenUpdateData = { id: string; [key: string]: any };
+type TokenUpdateData = { id: string;[key: string]: any };
 type UIUpdateAction = { type: string; payload?: any };
 
 interface SincronizacaoTokensProps {
@@ -16,6 +16,7 @@ interface SincronizacaoTokensProps {
   onTokenUpdate?: (data: any, transform: (prev: Token[]) => Token[]) => void;
   onUIUpdate?: (action: UIUpdateAction) => void;
   onAnimateTarget?: (tokenId: string, x: number, y: number, snap?: boolean) => void;
+  onStateSnapshot?: (state: { tokens: any[]; nevoa?: any[]; serverTime?: string }) => void;
 }
 
 export function useSincronizacaoTokens({
@@ -28,6 +29,7 @@ export function useSincronizacaoTokens({
   onTokenUpdate,
   onUIUpdate,
   onAnimateTarget,
+  onStateSnapshot,
 }: SincronizacaoTokensProps) {
   const [arrastosRemotos, setArrastosRemotos] = useState<{ [tokenId: string]: any }>({});
   const arrastosRemotosRef = useRef<{ [tokenId: string]: any }>({});
@@ -148,19 +150,19 @@ export function useSincronizacaoTokens({
       socket.emit('tabletop:join', { tabletopId });
     };
 
-    if (!socket.connected) {
-      socket.on('connect', joinRoom);
-      socket.on('reconnect', joinRoom);
-      return;
+    // O evento 'connect' no Socket.IO v4 dispara tanto no mount inicial
+    // quanto em TODA reconexão (o antigo 'reconnect' foi removido na v4).
+    // Registrar sempre garante que o servidor reenviará o snapshot de estado
+    // (tabletop:state) quando o jogador voltar de uma queda de rede.
+    socket.on('connect', joinRoom);
+
+    // Se já estava conectado no momento da montagem, faz o join imediato.
+    if (socket.connected) {
+      joinRoom();
     }
-
-    joinRoom();
-
-    socket.on('reconnect', joinRoom);
 
     return () => {
       socket.off('connect', joinRoom);
-      socket.off('reconnect', joinRoom);
     };
   }, [socket, tabletopId]);
 
@@ -288,6 +290,25 @@ export function useSincronizacaoTokens({
       socket.off('tabletop:tokenDragEnd', handleTokenDragEnd);
     };
   }, [socket, onTokenUpdate, onUIUpdate, tokensLocalRef, userId, onAnimateTarget, deveIgnorarEvento]);
+
+
+  // Snapshot de estado vindo do servidor (tabletop:state).
+  // Emitido pelo socket-server em todo `tabletop:join` (e sob demanda via
+  // `tabletop:request-state`). Aqui só repassamos ao consumidor — a aplicação
+  // real (substituir tokensLocal, guarda de drag em andamento) é
+  // responsabilidade do caller via onStateSnapshot.
+  useEffect(() => {
+    if (!socket || !onStateSnapshot) return;
+
+    const handler = (state: any) => {
+      if (!state || !Array.isArray(state.tokens)) return;
+      onStateSnapshot(state);
+    };
+
+    socket.on('tabletop:state', handler);
+    return () => socket.off('tabletop:state', handler);
+  }, [socket, onStateSnapshot]);
+
 
   return {
     arrastosRemotos,

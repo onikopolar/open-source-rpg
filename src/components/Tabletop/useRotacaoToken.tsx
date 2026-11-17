@@ -23,6 +23,7 @@ interface UseRotacaoTokenProps {
   zoom: number;
   tokensInfo: TokenInfo[];
   onGirar: (id: string, angulo: number) => void;
+  onFinalizarGirar?: (id: string, anguloFinal: number) => void;
   containerRef: React.RefObject<HTMLDivElement | null>;
   arrastando: boolean;
 }
@@ -33,6 +34,7 @@ export function useRotacaoToken({
   zoom,
   tokensInfo,
   onGirar,
+  onFinalizarGirar,
   containerRef,
   arrastando
 }: UseRotacaoTokenProps) {
@@ -136,8 +138,12 @@ export function useRotacaoToken({
   }, [processarMovimento]);
 
   const onUp = useCallback(() => {
+    if (arrastandoRef.current && idRef.current && onFinalizarGirar) {
+      // Usa o último ângulo que ficou salvo na ref
+      onFinalizarGirar(idRef.current, ultimoRef.current);
+    }
     arrastandoRef.current = false;
-  }, []);
+  }, [onFinalizarGirar]);
 
   useEffect(() => {
     if (!botaoAtivo) return;

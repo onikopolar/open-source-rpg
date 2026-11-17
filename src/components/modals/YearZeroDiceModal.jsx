@@ -95,7 +95,7 @@ const styles = () => ({
     background: THEME.backgroundDark,
     border: `1px solid ${THEME.panicBorder}`,
     borderRadius: THEME.dialogRadius,
-    boxShadow: `0 8px 40px rgba(${parseInt(THEME.accentRed.slice(1,3),16)}, ${parseInt(THEME.accentRed.slice(3,5),16)}, ${parseInt(THEME.accentRed.slice(5,7),16)}, 0.15)`,
+    boxShadow: `0 8px 40px rgba(${parseInt(THEME.accentRed.slice(1, 3), 16)}, ${parseInt(THEME.accentRed.slice(3, 5), 16)}, ${parseInt(THEME.accentRed.slice(5, 7), 16)}, 0.15)`,
     fontFamily: THEME.fontPrimary,
     color: THEME.textPrimary,
     overflow: 'hidden',
@@ -161,17 +161,21 @@ const styles = () => ({
   inputField: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 4,
+    gap: 6,
+    alignItems: 'stretch',
   },
   inputLabel: {
-    fontSize: 10,
-    color: THEME.textSecondary,
+    fontSize: 11,
+    color: THEME.textMuted,
+    fontWeight: 600,
     textTransform: 'uppercase',
-    letterSpacing: '0.1em',
+    letterSpacing: '0.12em',
+    textAlign: 'center',
   },
   inputControl: {
     display: 'flex',
     alignItems: 'center',
+    justifyContent: 'space-between',
     background: THEME.backgroundDarker,
     borderRadius: 8,
     overflow: 'hidden',
@@ -190,6 +194,7 @@ const styles = () => ({
     fontSize: 18,
     fontWeight: 700,
     color: THEME.textWhite,
+    flex: 1,
   },
   totalsBar: {
     background: THEME.backgroundDarker,
@@ -202,7 +207,10 @@ const styles = () => ({
   },
   totalsLabel: {
     fontSize: 11,
-    color: THEME.textSecondary,
+    color: THEME.textMuted,
+    fontWeight: 600,
+    letterSpacing: '0.08em',
+    textTransform: 'uppercase',
   },
   totalsValue: {
     fontSize: 18,
@@ -217,7 +225,8 @@ const styles = () => ({
   },
   successLabel: {
     fontSize: 11,
-    color: THEME.textSecondary,
+    color: THEME.textMuted,
+    fontWeight: 600,
     letterSpacing: '0.15em',
     textTransform: 'uppercase',
     marginBottom: 4,
@@ -233,17 +242,20 @@ const styles = () => ({
     marginTop: 4,
   },
   diceGroupLabel: {
-    fontSize: 10,
-    color: THEME.textSecondary,
+    fontSize: 11,
+    color: THEME.textMuted,
+    fontWeight: 600,
     letterSpacing: '0.12em',
     textTransform: 'uppercase',
     marginBottom: 8,
+    textAlign: 'center',
   },
   diceGrid: {
     display: 'flex',
     gap: 8,
     flexWrap: 'wrap',
     marginBottom: 16,
+    justifyContent: 'center',
   },
   pushWarning: {
     display: 'flex',
@@ -287,7 +299,8 @@ const styles = () => ({
   },
   panicCalcItemLabel: {
     fontSize: 11,
-    color: THEME.textSecondary,
+    color: THEME.textMuted,
+    fontWeight: 600,
     marginBottom: 3,
   },
   panicCalcItemValue: {
@@ -334,7 +347,7 @@ const styles = () => ({
   },
   effectFooter: {
     fontSize: 11,
-    color: THEME.textSecondary,
+    color: THEME.textMuted,
     marginTop: 8,
     fontStyle: 'italic',
   },
@@ -404,27 +417,27 @@ const styles = () => ({
   },
   // Animações
   '@keyframes diePop': {
-    '0%':   { transform: 'scale(1)' },
-    '50%':  { transform: 'scale(1.12)' },
+    '0%': { transform: 'scale(1)' },
+    '50%': { transform: 'scale(1.12)' },
     '100%': { transform: 'scale(1)' },
   },
   '@keyframes dieShake': {
     '0%,100%': { transform: 'translateX(0) rotate(0)' },
-    '25%':     { transform: 'translateX(-3px) rotate(-4deg)' },
-    '75%':     { transform: 'translateX(3px) rotate(4deg)' },
+    '25%': { transform: 'translateX(-3px) rotate(-4deg)' },
+    '75%': { transform: 'translateX(3px) rotate(4deg)' },
   },
   '@keyframes fadeUp': {
     from: { opacity: 0, transform: 'translateY(6px)' },
-    to:   { opacity: 1, transform: 'translateY(0)' },
+    to: { opacity: 1, transform: 'translateY(0)' },
   },
 });
 
 // ─── Die face SVG ──────────────────────────────────────────────────────────────
 function DieFace({ value, type, animate = false, size = THEME.diceSize }) {
   const isSuccess = value === 6;
-  const isPanic   = type === 'yellow' && value === 1;
-  const dots      = DOT_POSITIONS[Math.min(Math.max(value, 1), 6)] || DOT_POSITIONS[1];
-  const r         = size * 0.14;
+  const isPanic = type === 'yellow' && value === 1;
+  const dots = DOT_POSITIONS[Math.min(Math.max(value, 1), 6)] || DOT_POSITIONS[1];
+  const r = size * 0.14;
 
   let fill, stroke, dotColor;
   if (type === 'yellow') {
@@ -462,7 +475,7 @@ function DieFace({ value, type, animate = false, size = THEME.diceSize }) {
 }
 
 // ─── Stepper input ─────────────────────────────────────────────────────────────
-function DiceInput({ classes, label, value, onChange, accentColor, hint }) {
+function DiceInput({ classes, label, value, onChange, accentColor, hint, max = 6 }) {
   return (
     <div className={classes.inputField}>
       <label className={classes.inputLabel}>{label}</label>
@@ -470,10 +483,13 @@ function DiceInput({ classes, label, value, onChange, accentColor, hint }) {
         <button className={classes.inputBtn} style={{ color: accentColor }}
           onClick={() => onChange(Math.max(0, value - 1))}>−</button>
         <span className={classes.inputValue}>{value}</span>
+        {/* AQUI ESTÁ A CORREÇÃO: Math.min(max, ...) */}
         <button className={classes.inputBtn} style={{ color: accentColor }}
-          onClick={() => onChange(value + 1)}>+</button>
+          onClick={() => onChange(Math.min(max, value + 1))}>+</button>
       </div>
-      {hint && <span style={{ fontSize: 10, color: THEME.textSecondary }}>{hint}</span>}
+      {hint && (
+        <span style={{ fontSize: 10, color: THEME.textMuted, textAlign: 'center' }}>{hint}</span>
+      )}
     </div>
   );
 }
@@ -527,7 +543,7 @@ function PanicPanel({ classes, panicRollResult, showEffect, onReveal }) {
           <div className={classes.effectText} style={{ color: '#ffffff' }}>
             {panicRollResult.effect.effect}
           </div>
-          <div className={classes.effectText} style={{ color: '#bd8e8e' }} >Leia este resultado para o Mestre</div>
+          <div className={classes.effectText} style={{ color: '#00c8b4' }} >Leia este resultado para o Mestre</div>
         </div>
       )}
     </div>
@@ -547,6 +563,7 @@ function YearZeroDiceModalRaw({
   stressSquares = [],
   onDiceRoll,
   onPushRoll,
+  onUpdate
 }) {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -554,17 +571,17 @@ function YearZeroDiceModalRaw({
 
   const stressLevel = stressSquares ? stressSquares.filter(Boolean).length : 0;
 
-  const [attr,   setAttr]   = useState(baseDice);
-  const [skill,  setSkill]  = useState(skillDice);
-  const [gear,   setGear]   = useState(gearDice);
+  const [attr, setAttr] = useState(baseDice);
+  const [skill, setSkill] = useState(skillDice);
+  const [gear, setGear] = useState(gearDice);
   const [stress, setStress] = useState(stressLevel);
 
-  const [result,      setResult]      = useState(null);
-  const [pushState,   setPushState]   = useState('initial');
+  const [result, setResult] = useState(null);
+  const [pushState, setPushState] = useState('initial');
   const [panicResult, setPanicResult] = useState(null);
-  const [showEffect,  setShowEffect]  = useState(false);
-  const [rolling,     setRolling]     = useState(false);
-  const [animate,     setAnimate]     = useState(false);
+  const [showEffect, setShowEffect] = useState(false);
+  const [rolling, setRolling] = useState(false);
+  const [animate, setAnimate] = useState(false);
 
   const roll1 = () => Math.floor(Math.random() * 6) + 1;
 
@@ -572,16 +589,16 @@ function YearZeroDiceModalRaw({
     const d = roll1();
     const total = d + lvl;
     let effect;
-    if      (total <= 6)  effect = PANIC_TABLE[0];
-    else if (total <= 7)  effect = PANIC_TABLE[1];
-    else if (total <= 8)  effect = PANIC_TABLE[2];
-    else if (total <= 9)  effect = PANIC_TABLE[3];
+    if (total <= 6) effect = PANIC_TABLE[0];
+    else if (total <= 7) effect = PANIC_TABLE[1];
+    else if (total <= 8) effect = PANIC_TABLE[2];
+    else if (total <= 9) effect = PANIC_TABLE[3];
     else if (total <= 10) effect = PANIC_TABLE[4];
     else if (total <= 11) effect = PANIC_TABLE[5];
     else if (total <= 12) effect = PANIC_TABLE[6];
     else if (total <= 13) effect = PANIC_TABLE[7];
     else if (total <= 14) effect = PANIC_TABLE[8];
-    else                  effect = PANIC_TABLE[9];
+    else effect = PANIC_TABLE[9];
     setPanicResult({ panicRoll: d, stressLevel: lvl, totalPanicRoll: total, effect });
     setShowEffect(false);
   };
@@ -608,9 +625,24 @@ function YearZeroDiceModalRaw({
   const doRoll = () => {
     const total = attr + skill + gear + stress;
     if (total < 1) return alert('É necessário pelo menos 1 dado para rolar');
+
+    // LOG DE ENVIO
+    console.log('📡 [MODAL] Tentando enviar para a ficha:', {
+      temOnUpdate: !!onUpdate,
+      atributo: attributeName,
+      valorAttr: attr,
+      skill: skillName,
+      valorSkill: skill
+    });
+
+    if (onUpdate) {
+      if (attributeName) onUpdate('attribute', attributeName, attr);
+      if (skillName) onUpdate('skill', skillName, skill);
+    }
+
     setRolling(true);
     setTimeout(() => {
-      const white  = Array.from({ length: attr + skill + gear }, roll1);
+      const white = Array.from({ length: attr + skill + gear }, roll1);
       const yellow = Array.from({ length: stress }, roll1);
       const r = buildResult(white, yellow);
       setResult(r);
@@ -618,20 +650,21 @@ function YearZeroDiceModalRaw({
       triggerAnimate();
       if (r.hasPanic) rollPanic(stress);
       if (onDiceRoll) onDiceRoll(r);
-      api.post('roll', { character_id: characterId, max_number: 6, times: total }).catch(() => {});
+      api.post('roll', { character_id: characterId, max_number: 6, times: total }).catch(() => { });
       setRolling(false);
     }, 300);
   };
 
   const doPush = () => {
     if (onPushRoll) onPushRoll();
-    const newWhite  = result.whiteResults.map(d  => (d === 6 || d === 1) ? d : roll1());
+    setStress((s) => Math.min(10, s + 1));   // ← adiciona isso
+    const newWhite = result.whiteResults.map(d => (d === 6 || d === 1) ? d : roll1());
     const newYellow = result.yellowResults.map(d => (d === 6 || d === 1) ? d : roll1());
     const r = buildResult(newWhite, newYellow, true);
     setResult(r);
     setPushState('pushed');
     triggerAnimate();
-    if (r.hasPanic) rollPanic(stress);
+    if (r.hasPanic) rollPanic(stress + 1);   // ← usa o valor novo
   };
 
   const resetAll = () => {
@@ -641,10 +674,10 @@ function YearZeroDiceModalRaw({
     setPushState('initial');
   };
 
-  const isPanic      = result?.hasPanic;
-  const canPush      = pushState === 'initial' && result && !isPanic && result.successes === 0;
-  const title        = skillName && attributeName ? `${skillName} · ${attributeName}` : skillName || attributeName || 'Year Zero Engine';
-  const totalWhite   = attr + skill + gear;
+  const isPanic = result?.hasPanic;
+  const canPush = pushState === 'initial' && result && !isPanic && result.successes === 0;
+  const title = skillName && attributeName ? `${skillName} · ${attributeName}` : skillName || attributeName || 'Year Zero Engine';
+  const totalWhite = attr + skill + gear;
 
   return (
     <Dialog
@@ -685,10 +718,12 @@ function YearZeroDiceModalRaw({
           /* Input screen */
           <>
             <div className={classes.inputGrid}>
-              <DiceInput classes={classes} label="Atributo"     value={attr}   onChange={setAttr}   accentColor={THEME.accentOrange} />
-              <DiceInput classes={classes} label="Habilidade"   value={skill}  onChange={setSkill}  accentColor={THEME.accentBlue} />
-              <DiceInput classes={classes} label="Equipamento"  value={gear}   onChange={setGear}   accentColor="#888" />
-              <DiceInput classes={classes} label="Estresse"     value={stress} onChange={setStress} accentColor={THEME.accentYellow}
+              <DiceInput classes={classes} label="Atributo" value={attr} onChange={setAttr} accentColor={THEME.accentOrange} max={6} />
+              <DiceInput classes={classes} label="Habilidade" value={skill} onChange={setSkill} accentColor={THEME.accentBlue} max={6} />
+              <DiceInput classes={classes} label="Equipamento" value={gear} onChange={setGear} accentColor="#888" max={6} />
+
+              {/* O estresse no Year Zero pode chegar até 10 (Trauma), por isso o max={10} */}
+              <DiceInput classes={classes} label="Estresse" value={stress} onChange={setStress} accentColor={THEME.accentYellow} max={10}
                 hint={stressLevel > 0 ? `Quadrados ativos: ${stressLevel}` : undefined} />
             </div>
             <div className={classes.totalsBar}>
@@ -749,7 +784,7 @@ function YearZeroDiceModalRaw({
                   marginBottom: 10,
                   fontFamily: THEME.fontPrimary,
                 }}>
-                  Dados de estresse — {result.panics} 
+                  Dados de estresse — {result.panics}
                 </div>
                 <div className={classes.diceGrid}>
                   {result.yellowResults.map((v, i) => (
@@ -825,7 +860,18 @@ function YearZeroDiceModalRaw({
 
       {/* ── Footer ── */}
       <div className={isPanic ? classes.footerPanic : classes.footer}>
-        <button className={classes.btnClose} onClick={handleClose}>Fechar</button>
+        <button className={classes.btnClose} onClick={() => {
+          console.log('📡 [MODAL] Fechando e tentando enviar:', {
+            temOnUpdate: !!onUpdate,
+            atributo: attributeName,
+            valorAttr: attr
+          });
+          if (onUpdate) {
+            if (attributeName) onUpdate('attribute', attributeName, attr);
+            if (skillName) onUpdate('skill', skillName, skill);
+          }
+          handleClose();
+        }}>Fechar</button>
         <div style={{ display: 'flex', gap: 8 }}>
           {result && (
             <button className={classes.btnSecondary} onClick={resetAll}>Nova Rolagem</button>

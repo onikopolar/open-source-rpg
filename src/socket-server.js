@@ -30,6 +30,25 @@ const io = require('socket.io')(server, {
   allowEIO3: true,
 });
 
+// Prisma (snapshot de estado)
+// A query abaixo espelha src/pages/api/Tabletop/state.js.
+// Se mudar o formato do snapshot, atualize os dois.
+const { PrismaClient } = require('@prisma/client');
+const prisma = new PrismaClient();
+
+async function buildTabletopState() {
+  const [tokens, nevoa] = await prisma.$transaction([
+    prisma.tabletopToken.findMany({
+      where: { parentId: { not: null } },
+      orderBy: { zIndex: 'asc' },
+    }),
+    prisma.tabletopNevoa.findMany({
+      orderBy: { createdAt: 'asc' },
+    }),
+  ]);
+  return { tokens, nevoa, serverTime: new Date().toISOString() };
+}
+
 // ─── Health check ──────────────────────────────────────────
 app.get('/health', (_req, res) => {
   const count = io.engine.clientsCount;
@@ -59,10 +78,21 @@ io.on('connection', (socket) => {
 
   // ─── Tabletop ──────────────────────────────────────────
 
-  socket.on('tabletop:join', (data) => {
+  socket.on('tabletop:join', async (data) => {
     const room = `tabletop_${data.tabletopId}`;
     socket.join(room);
     console.log(`[socket-server] [P2P] ${socket.id.slice(0, 8)} entrou em tabletop_${data.tabletopId}`);
+
+    // Empurra snapshot de estado para quem acabou de entrar.
+    // Cobre reconexões: o cliente sempre recebe o estado mais recente
+    // no join, sem precisar pedir.
+    try {
+      const state = await buildTabletopState();
+      socket.emit('tabletop:state', state);
+      console.log(`[socket-server] [STATE] enviado: ${state.tokens.length} tokens, ${state.nevoa.length} nevoa → ${socket.id.slice(0, 8)}`);
+    } catch (err) {
+      console.error('[socket-server] [STATE] falha no join:', err.message);
+    }
 
     socket.to(room).emit('webrtc:user-joined', { userId: socket.id });
 
@@ -71,6 +101,18 @@ io.on('connection', (socket) => {
       const users = Array.from(roomSockets);
       console.log(`[socket-server] [P2P] sala tabletop_${data.tabletopId}: ${users.length} users`);
       socket.emit('webrtc:room-users', { userIds: users });
+    }
+  });
+
+  // Resync explícito — o cliente pede quando detecta que o estado pode estar
+  // stale (ex: veio de aba suspensa, sem disconnect formal do socket).
+  socket.on('tabletop:request-state', async () => {
+    try {
+      const state = await buildTabletopState();
+      socket.emit('tabletop:state', state);
+      console.log(`[socket-server] [STATE] enviado (request): ${state.tokens.length} tokens, ${state.nevoa.length} nevoa → ${socket.id.slice(0, 8)}`);
+    } catch (err) {
+      console.error('[socket-server] [STATE] falha no request:', err.message);
     }
   });
 
@@ -154,12 +196,16 @@ server.listen(SOCKET_PORT, () => {
 // Graceful shutdown
 process.on('SIGTERM', () => {
   console.log('[socket-server] SIGTERM — desligando...');
+  // Fire-and-forget: o pool do Prisma se fecha quando todas as queries
+  // em voo terminarem. Não awaitamos para não atrasar o shutdown.
+  prisma.$disconnect().catch((e) => console.error('[socket-server] Prisma disconnect:', e.message));
   io.close();
   server.close(() => process.exit(0));
 });
 
 process.on('SIGINT', () => {
   console.log('[socket-server] SIGINT — desligando...');
+  prisma.$disconnect().catch((e) => console.error('[socket-server] Prisma disconnect:', e.message));
   io.close();
   server.close(() => process.exit(0));
 });

@@ -29,7 +29,7 @@ export const getServerSideProps = async () => {
     });
   }
 
-  const characters = await prisma.character.findMany({ orderBy: [{ name: 'asc' }] });
+  const characters = await prisma.character.findMany({ orderBy: [{ id: 'asc' }] });
   const attributes = await prisma.attribute.findMany({ orderBy: [{ name: 'asc' }] });
   const skills = await prisma.skill.findMany({ orderBy: [{ name: 'asc' }] });
   const configs = await prisma.config.findMany();
@@ -77,12 +77,17 @@ function Dashboard({
     hasConfiguredConfigs.current = true;
   }, [configs]);
 
-  const refreshCharacters = () => {
-    api.get('/character')
+  const refreshCharacters = (updatedChar) => {
+    // 1. ATUALIZAÇÃO OTIMISTA: Atualiza a tela imediatamente se recebermos o personagem
+    if (updatedChar) {
+      setCharacters(prev => prev.map(c => c.id === updatedChar.id ? { ...c, ...updatedChar } : c));
+    }
+
+    // 2. Busca do servidor em background (com cache-buster ?t=...)
+    api.get(`/character?t=${Date.now()}`)
       .then(res => setCharacters(res.data))
       .catch(error => {
         console.error('[Dashboard] refreshCharacters - Erro:', error);
-        alert('Erro ao atualizar lista de personagens');
       });
   };
 
