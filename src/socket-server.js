@@ -147,8 +147,18 @@ io.on('connection', (socket) => {
   socket.on('tabletop:tokenLockChanged', (data) => broadcast('tabletop:tokenUpdated', data));
   socket.on('tabletop:tokenSelected', (data) => broadcast('tabletop:tokenSelected', data));
   socket.on('tabletop:tokenDeselected', (data) => broadcast('tabletop:tokenDeselected', data));
-  socket.on('tabletop:tokenDragStart', (data) => broadcast('tabletop:tokenDragStart', data));
-  socket.on('tabletop:tokenDragEnd', (data) => broadcast('tabletop:tokenDragEnd', data));
+  // Arrastos em andamento deste socket (tokenId -> tabletopId), para avisar
+  // o fim do arrasto se o socket cair sem mandar o DragEnd.
+  const arrastosAtivos = new Map();
+
+  socket.on('tabletop:tokenDragStart', (data) => {
+    if (data && data.tokenId) arrastosAtivos.set(data.tokenId, data.tabletopId);
+    broadcast('tabletop:tokenDragStart', data);
+  });
+  socket.on('tabletop:tokenDragEnd', (data) => {
+    if (data && data.tokenId) arrastosAtivos.delete(data.tokenId);
+    broadcast('tabletop:tokenDragEnd', data);
+  });
 
   socket.on('tabletop:nevoaCreated', (data) => broadcast('tabletop:nevoaCreated', data));
   socket.on('tabletop:nevoaUpdated', (data) => broadcast('tabletop:nevoaUpdated', data));
@@ -187,6 +197,14 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    for (const [tokenId, tabletopId] of arrastosAtivos) {
+      io.to(`tabletop_${tabletopId}`).emit('tabletop:tokenDragEnd', {
+        tabletopId,
+        tokenId,
+        userId: socket.id,
+      });
+    }
+    arrastosAtivos.clear();
     console.log(`[socket-server] desconectado: ${socket.id.slice(0, 8)} (total: ${io.engine.clientsCount})`);
   });
 });

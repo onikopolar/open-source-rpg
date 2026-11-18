@@ -3,16 +3,17 @@ import { useRef, useCallback } from 'react';
 
 // Tipos para as animações
 interface TokenAnimation {
-  fromX: number;
-  fromY: number;
+  curX: number;
+  curY: number;
   toX: number;
   toY: number;
-  startTime: number;
-  duration: number;
+  lastTime: number;
 }
 
 const SNAP_THRESHOLD = 0.5;
-const ANIMATION_DURATION = 80;
+// Constante de tempo da suavizacao exponencial (ms). Menor = mais colado
+// no alvo; maior = mais suave. Funciona para qualquer taxa de pacotes.
+const TAU_MS = 50;
 
 export function useInterpolacaoTokens() {
   const animationsRef = useRef<Map<string, TokenAnimation>>(new Map());
@@ -33,17 +34,15 @@ export function useInterpolacaoTokens() {
       existing.toX = x;
       existing.toY = y;
     } else {
-      const now = performance.now();
-      const fromX = displaySnapshotRef.current.get(tokenId)?.x ?? x;
-      const fromY = displaySnapshotRef.current.get(tokenId)?.y ?? y;
+      const curX = displaySnapshotRef.current.get(tokenId)?.x ?? x;
+      const curY = displaySnapshotRef.current.get(tokenId)?.y ?? y;
 
       anims.set(tokenId, {
-        fromX,
-        fromY,
+        curX,
+        curY,
         toX: x,
         toY: y,
-        startTime: now,
-        duration: ANIMATION_DURATION,
+        lastTime: performance.now(),
       });
     }
   }, []);
@@ -67,25 +66,21 @@ export function useInterpolacaoTokens() {
     const toDelete: string[] = [];
 
     for (const [tokenId, anim] of anims) {
-      const elapsed = now - anim.startTime;
-      const progress = elapsed / anim.duration;
+      // dt limitado: aba em segundo plano nao pode causar salto gigante
+      const dt = Math.min(Math.max(now - anim.lastTime, 0), 100);
+      anim.lastTime = now;
+      const k = 1 - Math.exp(-dt / TAU_MS);
 
-      if (progress >= 1) {
+      anim.curX += (anim.toX - anim.curX) * k;
+      anim.curY += (anim.toY - anim.curY) * k;
+
+      const dx = anim.toX - anim.curX;
+      const dy = anim.toY - anim.curY;
+      if (Math.sqrt(dx * dx + dy * dy) < SNAP_THRESHOLD) {
         snapshot.set(tokenId, { x: anim.toX, y: anim.toY });
         toDelete.push(tokenId);
       } else {
-        const t = 1 - (1 - progress) * (1 - progress);
-        const displayX = anim.fromX + (anim.toX - anim.fromX) * t;
-        const displayY = anim.fromY + (anim.toY - anim.fromY) * t;
-
-        const dx = anim.toX - displayX;
-        const dy = anim.toY - displayY;
-        if (Math.sqrt(dx * dx + dy * dy) < SNAP_THRESHOLD) {
-          snapshot.set(tokenId, { x: anim.toX, y: anim.toY });
-          toDelete.push(tokenId);
-        } else {
-          snapshot.set(tokenId, { x: displayX, y: displayY });
-        }
+        snapshot.set(tokenId, { x: anim.curX, y: anim.curY });
       }
     }
 

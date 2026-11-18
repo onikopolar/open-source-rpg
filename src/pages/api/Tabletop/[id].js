@@ -86,6 +86,7 @@ export default async function handler(req, res) {
           // Remove o base64 da resposta para não trafegar 400KB à toa.
           // O cliente já tem a imagem localmente; ele só precisa dos metadados
           // (x, y, zIndex, updatedAt) para sincronizar o estado.
+          console.log('[409]', id.slice(-6), 'esperado=', new Date(expectedUpdatedAt).toISOString(), 'banco=', current.updatedAt.toISOString(), 'campos=', Object.keys(req.body).join(','));
           const { imageBase64, ...currentSafe } = current;
 
           return res.status(409).json({

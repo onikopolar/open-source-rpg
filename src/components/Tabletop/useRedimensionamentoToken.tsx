@@ -41,7 +41,7 @@ export function useRedimensionamentoToken({
     const resizeStartStateRef = useRef<EstadoInicialRedimensionamento | null>(null);
     const redimensionandoRef = useRef<boolean>(false);
     const ultimoEmitRef = useRef<number>(0);
-    const THROTTLE_MS = 16;
+    const THROTTLE_MS = 50;
 
     const processarRedimensionamento = useCallback((
         mouseX: number,

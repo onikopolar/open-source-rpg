@@ -11,7 +11,7 @@ import {
 import { screenToWorld } from './ConstantesMesa';
 
 const MOVE_THRESHOLD = 5;
-const THROTTLE_MS = 16;
+const THROTTLE_MS = 50;
 
 // Tipos temporários (serão substituídos pelos tipos reais quando os hooks forem convertidos)
 type Token = any;
@@ -45,6 +45,8 @@ interface MouseTabletopProps {
   processarArrastoToken: (...args: any[]) => Token[];
   processarRedimensionamento: (...args: any[]) => Token[];
   setStateDirect: (tokens: Token[]) => void;
+  dragPreviewRef?: React.MutableRefObject<Token[] | null>;
+  agendarRender?: () => void;
   atualizarToken: (tokenId: string, dados: any) => Promise<any>;
   fov: any;
   trazerTokenParaFrente: (tokenId: string) => void;
@@ -83,6 +85,8 @@ export function useMouseTabletop({
   processarArrastoToken,
   processarRedimensionamento,
   setStateDirect,
+  dragPreviewRef,
+  agendarRender,
   atualizarToken,
   fov,
   trazerTokenParaFrente,
@@ -157,10 +161,13 @@ export function useMouseTabletop({
   }, [uiDispatch, isDraggingRef, dragInProgressRef]);
 
   const finalizarArrasto = useCallback(() => {
+    const previewFinal = dragPreviewRef?.current ?? null;
+    if (previewFinal) { dragPreviewRef!.current = null; setStateDirect(previewFinal); }
+    const fonteTokens = previewFinal ?? tokensState;
     if (dragInProgressRef.current && (uiState.tokenSendoArrastado || uiState.camadaSendoArrastada || uiState.tokensSelecionados.length > 0)) {
       if (uiState.tokenSendoArrastado) {
         const tokenId = uiState.tokenSendoArrastado.token.id;
-        const tokenData = tokensState.find((t: Token) => t.id === tokenId);
+        const tokenData = fonteTokens.find((t: Token) => t.id === tokenId);
         if (tokenData) {
           if (emitirDragEnd) emitirDragEnd(tokenId);
           if (salvarToken) salvarToken(tokenId, { x: tokenData.x, y: tokenData.y });
@@ -187,7 +194,7 @@ export function useMouseTabletop({
       dragInProgressRef.current = false;
       teveMovimentoRef.current = false;
     }
-  }, [uiState, tokensState, emitirDragEnd, salvarToken, uiDispatch, teveMovimentoRef, dragInProgressRef, isMaster, finalizarCapturaArrasto]);
+  }, [uiState, tokensState, emitirDragEnd, salvarToken, uiDispatch, teveMovimentoRef, dragInProgressRef, isMaster, finalizarCapturaArrasto, dragPreviewRef, setStateDirect]);
 
   const handleMouseDown = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     const container = containerRef.current;
@@ -517,6 +524,9 @@ export function useMouseTabletop({
     trazerTokenParaFrente, teveMovimentoRef, dragStartRef, isRightClickDragRef, isDraggingRef, isMaster, iniciarCapturaArrasto]);
 
   const handleMouseMove = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    const __w: any = window as any;
+    __w.__mm = __w.__mm || { ev: 0, n: 0, pat: 0, set: 0, patMax: 0, setMax: 0, ult: performance.now() };
+    __w.__mm.ev++;
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
 
     rafRef.current = requestAnimationFrame(() => {
@@ -591,17 +601,35 @@ export function useMouseTabletop({
           }
         }
 
-        const arrayAtual = isNevoa ? fov.camadasNevoa : tokensState;
+        const arrayAtual = isNevoa ? fov.camadasNevoa : (dragPreviewRef?.current ?? tokensState);
+        const __a = performance.now();
         const novosTokens = processarArrastoToken(
           mouseX, mouseY, itemInfo, uiState.offsetArrasto, arrayAtual,
           s.zoom, s.position, itemInfo.isGroupDrag || false,
           itemInfo.isGroupDrag ? uiState.tokensSelecionados : []
         );
+        const __b = performance.now();
 
         if (isNevoa && fov.setCamadasNevoa) {
           fov.setCamadasNevoa(novosTokens);
         } else if (!isNevoa && setStateDirect) {
-          setStateDirect(novosTokens);
+          if (dragPreviewRef && agendarRender) { dragPreviewRef.current = novosTokens; agendarRender(); } else { setStateDirect(novosTokens); }
+        }
+        const __c = performance.now();
+        {
+          const __w: any = window as any;
+          const m = __w.__mm;
+          if (m) {
+            m.n++; m.pat += __b - __a; m.set += __c - __b;
+            m.patMax = Math.max(m.patMax, __b - __a);
+            m.setMax = Math.max(m.setMax, __c - __b);
+            if (performance.now() - m.ult > 2000) {
+              console.log('[PERF mouse] eventos/s=' + (m.ev / 2).toFixed(0) + ' rAFs/s=' + (m.n / 2).toFixed(0) +
+                ' processar(med/max)=' + (m.pat / m.n).toFixed(2) + '/' + m.patMax.toFixed(1) + 'ms' +
+                ' setState(med/max)=' + (m.set / m.n).toFixed(2) + '/' + m.setMax.toFixed(1) + 'ms');
+              __w.__mm = { ev: 0, n: 0, pat: 0, set: 0, patMax: 0, setMax: 0, ult: performance.now() };
+            }
+          }
         }
 
         if (!isNevoa) {
@@ -853,8 +881,9 @@ export function useMouseTabletop({
     dragInProgressRef.current = false;
     resizeInProgressRef.current = false;
     teveMovimentoRef.current = false;
+    if (dragPreviewRef?.current) { const sobra = dragPreviewRef.current; dragPreviewRef.current = null; setStateDirect(sobra); }
   }, [uiState, tokensState, finalizarArrasto, uiDispatch, fov, isDraggingRef, dragInProgressRef,
-    resizeInProgressRef, teveMovimentoRef, salvarToken, resizeStartStateRef, isMaster]);
+    resizeInProgressRef, teveMovimentoRef, salvarToken, resizeStartStateRef, isMaster, dragPreviewRef, setStateDirect]);
 
   return { handleMouseDown, handleMouseMove, handleMouseUp };
 }

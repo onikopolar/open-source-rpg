@@ -56,6 +56,7 @@ export default async function handler(req, res) {
     console.log('GET - Buscando personagens')
     try {
       const characters = await prisma.character.findMany({
+        orderBy: { id: 'asc' },
         include: {
           attributes: {
             include: {

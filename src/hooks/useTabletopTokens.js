@@ -42,6 +42,7 @@ export function useTabletopTokens() {
       const data = await response.json();
 
       if (!response.ok) {
+        console.error('[criarToken] falhou', response.status, data, 'parentId=', tokenData?.parentId, 'tamanhoBody=', bodyString.length);
         throw new Error(data.error || 'Erro ao criar token');
       }
 

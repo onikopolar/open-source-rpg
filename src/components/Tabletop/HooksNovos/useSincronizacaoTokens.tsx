@@ -34,15 +34,38 @@ export function useSincronizacaoTokens({
   const [arrastosRemotos, setArrastosRemotos] = useState<{ [tokenId: string]: any }>({});
   const arrastosRemotosRef = useRef<{ [tokenId: string]: any }>({});
   const userId = socket?.id;
+  const arrastosTsRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     arrastosRemotosRef.current = arrastosRemotos;
   }, [arrastosRemotos]);
 
+  // Rede de seguranca: se o DragEnd se perder (queda, aba fechada), a aura
+  // some sozinha apos 15s sem nenhum sinal de movimento do token.
+  useEffect(() => {
+    const LIMITE_MS = 15000;
+    const timer = setInterval(() => {
+      const agora = Date.now();
+      const velhos = Object.keys(arrastosRemotosRef.current).filter(
+        (id) => agora - (arrastosTsRef.current[id] ?? 0) > LIMITE_MS
+      );
+      if (velhos.length === 0) return;
+      setArrastosRemotos((prev) => {
+        const novo = { ...prev };
+        velhos.forEach((id) => {
+          delete novo[id];
+          delete arrastosTsRef.current[id];
+        });
+        return novo;
+      });
+    }, 3000);
+    return () => clearInterval(timer);
+  }, []);
+
   const emitirEvento = useCallback(
     (evento: string, dados: any) => {
       if (!socket || !socket.connected) return;
-      socket.emit(`tabletop:${evento}`, dados);
+      socket.emit(`tabletop:${evento}`, { ...dados, userId: socket.id });
     },
     [socket]
   );
@@ -168,8 +191,9 @@ export function useSincronizacaoTokens({
 
   // Função para ignorar eventos do próprio usuário
   const deveIgnorarEvento = useCallback((data: any) => {
-    return data.userId === userId;
-  }, [userId]);
+    const atual = socket?.id;
+    return !!atual && data.userId === atual;
+  }, [socket]);
 
   useEffect(() => {
     if (!socket) return;
@@ -178,6 +202,7 @@ export function useSincronizacaoTokens({
       if (deveIgnorarEvento(data)) return;
 
       const sendoArrastadoRemotamente = !!arrastosRemotosRef.current[data.id];
+      if (sendoArrastadoRemotamente) arrastosTsRef.current[data.id] = Date.now();
 
       if (onAnimateTarget && data.x !== undefined && data.y !== undefined) {
         onAnimateTarget(data.id, data.x, data.y, sendoArrastadoRemotamente ? true : undefined);
@@ -229,6 +254,7 @@ export function useSincronizacaoTokens({
     const handleTokenDragStart = (data: { tokenId: string; nome: string; sheetId?: string; userId?: string }) => {
       if (deveIgnorarEvento(data)) return;
 
+      arrastosTsRef.current[data.tokenId] = Date.now();
       setArrastosRemotos((prev) => ({
         ...prev,
         [data.tokenId]: {
@@ -243,6 +269,11 @@ export function useSincronizacaoTokens({
       if (deveIgnorarEvento(data)) return;
 
       setArrastosRemotos((prev) => {
+        const atual = prev[data.tokenId];
+        if (!atual) return prev;
+        // Fim de arrasto de OUTRO jogador nao derruba a aura de quem segue arrastando.
+        if (atual.userId && data.userId && atual.userId !== data.userId) return prev;
+        delete arrastosTsRef.current[data.tokenId];
         const newState = { ...prev };
         delete newState[data.tokenId];
         return newState;
@@ -254,6 +285,7 @@ export function useSincronizacaoTokens({
 
       if (onAnimateTarget && data.tokens) {
         data.tokens.forEach(({ id, x, y }) => {
+          if (arrastosRemotosRef.current[id]) arrastosTsRef.current[id] = Date.now();
           if (x !== undefined && y !== undefined) {
             onAnimateTarget(id, x, y);
           }

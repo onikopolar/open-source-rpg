@@ -10,7 +10,7 @@ import {
 import { screenToWorld } from '../ConstantesMesa';
 
 const MOVE_THRESHOLD = 5;
-const THROTTLE_MS = 8;
+const THROTTLE_MS = 50;
 const LONG_PRESS_DURATION = 500;
 
 // Tipos temporários (substituir quando os tipos reais estiverem disponíveis)

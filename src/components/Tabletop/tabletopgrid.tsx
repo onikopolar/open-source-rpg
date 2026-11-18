@@ -1,6 +1,7 @@
 import React, {
     useState,
     useRef,
+    useLayoutEffect,
     useEffect,
     useCallback,
     useMemo,
@@ -70,6 +71,44 @@ interface TabletopGridProps {
 }
 
 function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: TabletopGridProps) {
+    {
+        const __w: any = window as any;
+        if (typeof window !== 'undefined') {
+            const agora = performance.now();
+            const r = (__w.__rc = __w.__rc || { n: 0, last: agora, gapMax: 0, ult: agora });
+            r.n++;
+            __w.__rs = agora;
+            __w.__rs = agora;
+            r.gapMax = Math.max(r.gapMax, agora - r.last);
+            r.last = agora;
+            if (agora - r.ult > 2000) {
+                console.log('[PERF react] renders/s=' + (r.n / 2).toFixed(0) + ' gapMaxEntreRenders=' + r.gapMax.toFixed(0) + 'ms');
+                __w.__rc = { n: 0, last: agora, gapMax: 0, ult: agora };
+            }
+        }
+    }
+    useLayoutEffect(() => {
+        const __w: any = window as any;
+        if (!__w.__rs) return;
+        const d = performance.now() - __w.__rs;
+        const c = (__w.__rcm = __w.__rcm || { n: 0, soma: 0, max: 0, ult: performance.now() });
+        c.n++; c.soma += d; c.max = Math.max(c.max, d);
+        if (performance.now() - c.ult > 2000) {
+            console.log('[PERF commit] renders=' + c.n + ' render+commit(med/max)=' + (c.soma / c.n).toFixed(1) + '/' + c.max.toFixed(0) + 'ms');
+            __w.__rcm = { n: 0, soma: 0, max: 0, ult: performance.now() };
+        }
+    });
+    useLayoutEffect(() => {
+        const __w: any = window as any;
+        if (!__w.__rs) return;
+        const d = performance.now() - __w.__rs;
+        const c = (__w.__rcm = __w.__rcm || { n: 0, soma: 0, max: 0, ult: performance.now() });
+        c.n++; c.soma += d; c.max = Math.max(c.max, d);
+        if (performance.now() - c.ult > 2000) {
+            console.log('[PERF commit] renders=' + c.n + ' render+commit(med/max)=' + (c.soma / c.n).toFixed(1) + '/' + c.max.toFixed(0) + 'ms');
+            __w.__rcm = { n: 0, soma: 0, max: 0, ult: performance.now() };
+        }
+    });
     const [isClient, setIsClient] = useState<boolean>(false);
     const [modalTokenAberto, setModalTokenAberto] = useState<boolean>(false);
     const [menuNevoaAberto, setMenuNevoaAberto] = useState<boolean>(false);
@@ -272,6 +311,8 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     const ultimoRenderTimeRef = useRef<number>(0);
     const contextRef = useRef<CanvasRenderingContext2D | null>(null);
     const renderCallbackRef = useRef<(() => void) | null>(null);
+    const dragPreviewRef = useRef<Token[] | null>(null);
+    const itensFrameRef = useRef<any[]>([]);
     const uiStateRef = useRef<EstadoUI>(estadoUI);
     const containerSizeRef = useRef({ width: 0, height: 0 });
     const [tamanhoContainer, setTamanhoContainer] = useState({ width: 0, height: 0 });
@@ -335,14 +376,57 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
 
     const { processarArrastoToken } = useMovimentoToken();
 
+    // Ultima versao (updatedAt) confirmada pelo servidor por token.
+    // O updatedAt dentro do estado pode ser sobrescrito por copias velhas
+    // do token durante o arrasto; este ref nao.
+    const versaoConfirmadaRef = useRef<Map<string, string>>(new Map());
+
+    const atualizarComVersao = useCallback(
+        async (tokenId: string, dados: any, esperado?: string) => {
+            const conhecida = versaoConfirmadaRef.current.get(tokenId);
+            const usar =
+                conhecida && (!esperado || new Date(conhecida).getTime() > new Date(esperado).getTime())
+                    ? conhecida
+                    : esperado;
+            console.log('[LOG versao]', tokenId.slice(-6), 'conhecida=', conhecida, 'esperado=', esperado, 'usar=', usar);
+            const resultado = await atualizarTokenComHistorico(tokenId, dados, usar);
+            const nova = resultado?.data?.updatedAt ?? resultado?.current?.updatedAt;
+            if (nova) versaoConfirmadaRef.current.set(tokenId, nova);
+            return resultado;
+        },
+        [atualizarTokenComHistorico]
+    );
+
+    // Fila por token: serializa os PUTs para o seguinte sair com o
+    // updatedAt novo, em vez de reusar a versao antiga e tomar 409.
+    const filaSalvarRef = useRef<Map<string, Promise<void>>>(new Map());
+
+    const enfileirarPorToken = useCallback(
+        (tokenId: string, tarefa: () => Promise<void>): Promise<void> => {
+            const anterior = filaSalvarRef.current.get(tokenId) ?? Promise.resolve();
+            const atual = anterior.catch(() => {}).then(tarefa);
+            filaSalvarRef.current.set(tokenId, atual);
+            atual.catch(() => {}).finally(() => {
+                if (filaSalvarRef.current.get(tokenId) === atual) {
+                    filaSalvarRef.current.delete(tokenId);
+                }
+            });
+            return atual;
+        },
+        []
+    );
+
     const salvarToken = useCallback(
-        async (tokenId: string, dados: any) => {
+        (tokenId: string, dados: any): Promise<void> => {
+            const executar = async () => {
             const tokenAtual = tokensLocalRef.current.find(
                 (t: Token) => t.id === tokenId || t.tokenId === tokenId
             );
             const expectedUpdatedAt = tokenAtual?.updatedAt;
 
-            const resultado = await atualizarTokenComHistorico(tokenId, dados, expectedUpdatedAt);
+            console.log('[LOG salvar] ini', tokenId.slice(-6), 'esperado=', expectedUpdatedAt, 'dados=', JSON.stringify(dados), Math.round(performance.now()));
+            const resultado = await atualizarComVersao(tokenId, dados, expectedUpdatedAt);
+            console.log('[LOG salvar] fim', tokenId.slice(-6), 'ok=', resultado?.ok, 'code=', resultado?.code, 'novo=', resultado?.data?.updatedAt, 'banco=', resultado?.current?.updatedAt, 'refAgora=', tokensLocalRef.current.find((t: Token) => t.id === tokenId || t.tokenId === tokenId)?.updatedAt, Math.round(performance.now()));
 
             if (resultado?.ok) {
                 // Sincroniza o updatedAt novo no ref local, para o próximo PUT
@@ -363,8 +447,12 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             } else {
                 console.error('[salvarToken] falha ao persistir', resultado);
             }
+            };
+
+            return enfileirarPorToken(tokenId, executar);
         },
         [
+            enfileirarPorToken,
             tokensLocalRef,
             patchTokenLocal,
             atualizarTokenComHistorico,
@@ -557,7 +645,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             });
 
             const expectedUpdatedAt = tokenAtual?.updatedAt;
-            const resultado = await atualizarTokenComHistorico(id, { rotacao: ang }, expectedUpdatedAt);
+            const resultado = await atualizarComVersao(id, { rotacao: ang }, expectedUpdatedAt);
 
             if (resultado?.ok) {
                 if (resultado.data?.updatedAt) {
@@ -790,7 +878,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             if (!arrastandoState) {
                 return;
             }
-            const itemInfo = todosItens[offsetIndice + arrastandoState.indice];
+            const itemInfo = itensFrameRef.current[offsetIndice + arrastandoState.indice];
             if (!itemInfo) {
                 return;
             }
@@ -839,7 +927,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         isMaster: boolean
     ) => {
         const itens = indicesSelecionados
-            .map((i: number) => todosItens[offset + i])
+            .map((i: number) => itensFrameRef.current[offset + i])
             .filter((item: any) => {
                 if (!item) return false;
                 if (item.bloqueado) return false;
@@ -881,7 +969,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             if (tokensSelecionados.length > 0) {
                 desenharSelecaoDeItens(contexto, tokensSelecionados, 0, 'token', zoom, isMaster);
             } else if (tokenSelecionado !== null && !estadoUI.tokenSendoArrastado && !estadoUI.camadaSendoArrastada) {
-                const item = todosItens[tokenSelecionado];
+                const item = itensFrameRef.current[tokenSelecionado];
                 if (item && !item.bloqueado && (!item.oculto || isMaster)) {
                     desenharSelecao(
                         contexto,
@@ -906,7 +994,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             if (camadasSelecionadas.length > 0) {
                 desenharSelecaoDeItens(contexto, camadasSelecionadas, offsetCamadas, 'nevoa', zoom, isMaster);
             } else if (camadaSelecionada !== null && !estadoUI.camadaSendoArrastada && !estadoUI.tokenSendoArrastado) {
-                const item = todosItens[offsetCamadas + camadaSelecionada];
+                const item = itensFrameRef.current[offsetCamadas + camadaSelecionada];
                 if (item && !item.bloqueado) {
                     desenharSelecao(
                         contexto,
@@ -970,6 +1058,21 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
 
         interpolacao.tick(performance.now());
 
+        {
+            const preview = dragPreviewRef.current;
+            if (!preview) {
+                itensFrameRef.current = todosItens;
+            } else {
+                const z = estadoUI.zoom;
+                const p = estadoUI.position;
+                itensFrameRef.current = todosItens.map((it: any, i: number) => {
+                    const pv = preview[i];
+                    if (!pv || it.tipo !== 'token' || (pv.x === it.x && pv.y === it.y)) return it;
+                    return { ...it, x: pv.x, y: pv.y, posicaoTela: { x: pv.x * z + p.x, y: pv.y * z + p.y } };
+                });
+            }
+        }
+
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const { width: widthCSS, height: heightCSS } = containerSizeRef.current;
 
@@ -986,15 +1089,33 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         contexto.clearRect(0, 0, canvas.width, canvas.height);
         contexto.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        desenharGrade();
+        const __m: Record<string, number> = {};
+        const __t = (nome: string, fn: () => void) => { const a = performance.now(); fn(); __m[nome] = performance.now() - a; };
+        const __ini = performance.now();
 
-        renderizarTokens(contexto, todosItens, tokensInfo, isMaster);
+        __t('grade', () => desenharGrade());
+        __t('tokens', () => renderizarTokens(contexto, itensFrameRef.current, tokensInfo, isMaster));
+        __t('arrastoProprio', () => desenharArrastoProprio(contexto));
+        __t('selecoes', () => desenharSelecoes(contexto));
+        __t('arrastoRemoto', () => desenharArrastoRemoto(contexto));
+        __t('nevoa', () => nevoa.renderizarNevoa(contexto, estadoUI.zoom, estadoUI.position));
 
-        desenharArrastoProprio(contexto);
-        desenharSelecoes(contexto);
-        desenharArrastoRemoto(contexto);
-
-        nevoa.renderizarNevoa(contexto, estadoUI.zoom, estadoUI.position);
+        const __tot = performance.now() - __ini;
+        const __w: any = window as any;
+        __w.__perf = __w.__perf || { n: 0, lentos: 0, max: 0, soma: {} as Record<string, number>, piorQuadro: null as any, ult: performance.now() };
+        const __p = __w.__perf;
+        __p.n++;
+        for (const k in __m) __p.soma[k] = (__p.soma[k] || 0) + __m[k];
+        if (__tot > 16) __p.lentos++;
+        if (__tot > __p.max) { __p.max = __tot; __p.piorQuadro = { ...__m }; }
+        if (performance.now() - __p.ult > 2000) {
+            if (__p.lentos > 0) {
+                const med: Record<string, string> = {};
+                for (const k in __p.soma) med[k] = (__p.soma[k] / __p.n).toFixed(2);
+                console.log('[PERF render] quadros=' + __p.n + ' lentos(>16ms)=' + __p.lentos + ' maxTotal=' + __p.max.toFixed(1) + 'ms medias(ms)=', JSON.stringify(med), 'piorQuadro=', JSON.stringify(Object.fromEntries(Object.entries(__p.piorQuadro).map(([k, v]) => [k, +(v as number).toFixed(1)]))));
+            }
+            __w.__perf = { n: 0, lentos: 0, max: 0, soma: {}, piorQuadro: null, ult: performance.now() };
+        }
     }, [
         todosItens,
         tokensInfo,
@@ -1055,7 +1176,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     );
 
     const handleTrazerParaFrente = useCallback(
-        async (tokenId: string) => {
+        (tokenId: string): Promise<void> => enfileirarPorToken(tokenId, async () => {
             const token = tokensLocalRef.current.find(
                 (t: Token) => t.id === tokenId || t.tokenId === tokenId
             );
@@ -1063,15 +1184,17 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
 
             const novoZIndex = getMaxZIndex(tokensLocalRef.current) + 1;
             const expectedUpdatedAt = token.updatedAt;
+            console.log('[LOG zindex] ini', tokenId.slice(-6), 'esperado=', expectedUpdatedAt, Math.round(performance.now()));
 
             patchTokenLocal(tokenId, { zIndex: novoZIndex });
 
-            const resultado = await atualizarTokenComHistorico(
+            const resultado = await atualizarComVersao(
                 tokenId,
                 { zIndex: novoZIndex },
                 expectedUpdatedAt
             );
 
+            console.log('[LOG zindex] fim', tokenId.slice(-6), 'ok=', resultado?.ok, 'novo=', resultado?.data?.updatedAt, Math.round(performance.now()));
             if (resultado?.ok) {
                 if (resultado.data?.updatedAt) {
                     patchTokenLocal(tokenId, { updatedAt: resultado.data.updatedAt });
@@ -1079,12 +1202,14 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
                 emitirSeOnline(() => emitirTokenZIndexChangedComHistorico(tokenId, novoZIndex));
             } else if (resultado?.code === 'STALE_WRITE' && resultado.current) {
                 console.warn('[handleTrazerParaFrente] STALE_WRITE — resincronizado');
+                console.log('[LOG zindex] 409', tokenId.slice(-6), 'banco=', resultado.current?.updatedAt);
                 patchTokenLocal(tokenId, resultado.current);
             } else {
                 console.error('[handleTrazerParaFrente] falha ao persistir z-index', resultado);
             }
-        },
+        }),
         [
+            enfileirarPorToken,
             tokensLocalRef,
             patchTokenLocal,
             atualizarTokenComHistorico,
@@ -1117,6 +1242,8 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             processarArrastoToken,
             processarRedimensionamento,
             setStateDirect: setTokensLocal,
+            dragPreviewRef,
+            agendarRender,
             atualizarToken: atualizarTokenComHistorico,
             socket: socket,
             tabletopId: tabletopId,
@@ -1274,38 +1401,50 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         }
     }, [estadoUI.ui.mostrarFeedback, despacharUI]);
 
+    const handlersRef = useRef({ handleWheel, handleMouseDown, handleMouseMove, handleMouseUp });
+    handlersRef.current = { handleWheel, handleMouseDown, handleMouseMove, handleMouseUp };
+
     useEffect(() => {
         const container = containerRef.current;
         if (!container) return;
 
-        container.addEventListener('wheel', handleWheel as unknown as EventListener, { passive: false });
+        const __w: any = window as any;
+        __w.__lr = (__w.__lr || 0) + 1;
+        console.log('[PERF listeners] registro #' + __w.__lr + ' isMobile=' + isMobile);
+
+        const onWheel = (e: Event) => handlersRef.current.handleWheel(e as any);
+        const onDown = (e: Event) => handlersRef.current.handleMouseDown(e as any);
+        const onMove = (e: Event) => handlersRef.current.handleMouseMove(e as any);
+        const onUp = (e: Event) => handlersRef.current.handleMouseUp(e as any);
+
+        container.addEventListener('wheel', onWheel, { passive: false });
 
         if (isMobile) {
-            container.addEventListener('touchstart', handleMouseDown as EventListener, { passive: false });
-            container.addEventListener('touchmove', handleMouseMove as EventListener, { passive: false });
-            container.addEventListener('touchend', handleMouseUp as EventListener, { passive: false });
-            container.addEventListener('touchcancel', handleMouseUp as EventListener, { passive: false });
+            container.addEventListener('touchstart', onDown, { passive: false });
+            container.addEventListener('touchmove', onMove, { passive: false });
+            container.addEventListener('touchend', onUp, { passive: false });
+            container.addEventListener('touchcancel', onUp, { passive: false });
         } else {
-            container.addEventListener('mousedown', handleMouseDown as EventListener);
-            window.addEventListener('mousemove', handleMouseMove as EventListener);
-            window.addEventListener('mouseup', handleMouseUp as EventListener);
+            container.addEventListener('mousedown', onDown);
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
         }
 
         return () => {
-            container.removeEventListener('wheel', handleWheel as unknown as EventListener);
+            container.removeEventListener('wheel', onWheel);
 
             if (isMobile) {
-                container.removeEventListener('touchstart', handleMouseDown as EventListener);
-                container.removeEventListener('touchmove', handleMouseMove as EventListener);
-                container.removeEventListener('touchend', handleMouseUp as EventListener);
-                container.removeEventListener('touchcancel', handleMouseUp as EventListener);
+                container.removeEventListener('touchstart', onDown);
+                container.removeEventListener('touchmove', onMove);
+                container.removeEventListener('touchend', onUp);
+                container.removeEventListener('touchcancel', onUp);
             } else {
-                container.removeEventListener('mousedown', handleMouseDown as EventListener);
-                window.removeEventListener('mousemove', handleMouseMove as EventListener);
-                window.removeEventListener('mouseup', handleMouseUp as EventListener);
+                container.removeEventListener('mousedown', onDown);
+                window.removeEventListener('mousemove', onMove);
+                window.removeEventListener('mouseup', onUp);
             }
         };
-    }, [handleWheel, handleMouseDown, handleMouseMove, handleMouseUp, isMobile]);
+    }, [isMobile, isClient]);
 
     useEffect(() => {
         if (!estadoUI.menuContexto.aberto) return;

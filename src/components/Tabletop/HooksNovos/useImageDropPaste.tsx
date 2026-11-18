@@ -157,7 +157,11 @@ export function useImageDropPaste({
       const extensao = mimeType === 'image/jpeg' ? '.jpg' : '.png';
       const nomeArquivo = (nome || 'token') + extensao;
       
-      const imageUrl = await uploadImagem(blobFinal, nomeArquivo).catch(() => null);
+      const imageUrl = await uploadImagem(blobFinal, nomeArquivo).catch((e: any) => { console.error('[useImageDropPaste] upload falhou:', e?.message); return null; });
+      if (!imageUrl) {
+        console.error('[useImageDropPaste] sem imageUrl (upload falhou); token nao criado');
+        return;
+      }
       const rect = containerRef.current?.getBoundingClientRect();
       const clientX = posicaoTela?.clientX ?? (rect ? rect.left + rect.width / 2 : 400);
       const clientY = posicaoTela?.clientY ?? (rect ? rect.top + rect.height / 2 : 300);
@@ -205,7 +209,6 @@ export function useImageDropPaste({
         oculto: false,
         bloqueado: false,
         imageUrl: imageUrl,
-        imageBase64: base64,
         mimeType: mimeType,
         parentId: '__direct__',
       };

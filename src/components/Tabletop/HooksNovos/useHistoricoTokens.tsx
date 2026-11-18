@@ -23,6 +23,8 @@ interface HistoricoTokensProps {
 
 }
 
+const assinatura = (tokens: Token[]) => JSON.stringify(tokens.map(({ updatedAt, ...resto }: any) => resto));
+
 export function useHistoricoTokens({
   isMaster,
   socket,
@@ -166,7 +168,7 @@ export function useHistoricoTokens({
     emCapturaArrastoRef.current = true;
     estadoInicialArrastoRef.current = [...estadoAtual];
 
-    if (JSON.stringify(estadoAtual) !== JSON.stringify(ultimoEstadoRef.current)) {
+    if (assinatura(estadoAtual) !== assinatura(ultimoEstadoRef.current)) {
       console.log('[DEBUG] pushTokensHistory, tokensRef length:', estadoAtual.length);
       pushTokensHistory(estadoAtual);
       ultimoEstadoRef.current = estadoAtual;
@@ -179,7 +181,7 @@ export function useHistoricoTokens({
     emCapturaArrastoRef.current = false;
     if (!isMaster || !estadoInicialArrastoRef.current) return;
 
-    if (JSON.stringify(estadoAtual) !== JSON.stringify(estadoInicialArrastoRef.current)) {
+    if (assinatura(estadoAtual) !== assinatura(estadoInicialArrastoRef.current)) {
       pushTokensHistory(estadoAtual);
       ultimoEstadoRef.current = estadoAtual;
     }
@@ -192,13 +194,13 @@ export function useHistoricoTokens({
     console.log("[DEBUG] capturarAcaoDiscreta:", descricao, 'tokensRef.length:', estadoAtual.length);
     if (!isMaster || emCapturaArrastoRef.current) return;
 
-    if (JSON.stringify(estadoAtual) !== JSON.stringify(ultimoEstadoRef.current)) {
+    if (assinatura(estadoAtual) !== assinatura(ultimoEstadoRef.current)) {
       pushTokensHistory(estadoAtual);
       ultimoEstadoRef.current = estadoAtual;
     }
   }, [isMaster, tokensRef, pushTokensHistory]);
 
-  const atualizarTokenComHistorico = useCallback(async (tokenId: string, dados: any, _hint?: string) => {
+  const atualizarTokenComHistorico = useCallback(async (tokenId: string, dados: any, hint?: string) => {
     if (typeof tokenId === 'string' && tokenId.startsWith('temp-')) {
       return { ok: true, data: null };
     }
@@ -212,7 +214,12 @@ export function useHistoricoTokens({
       const currentToken = tokensRef.current.find(
         (t: Token) => t.id === tokenId || t.tokenId === tokenId
       );
-      const expectedUpdatedAt = currentToken?.updatedAt;
+      const doRef = currentToken?.updatedAt;
+      // Usa a versao mais nova entre o estado e a confirmada pelo chamador.
+      const expectedUpdatedAt =
+        hint && (!doRef || new Date(hint).getTime() > new Date(doRef).getTime())
+          ? hint
+          : doRef;
 
       const resultado = await atualizarToken(tokenId, dados, expectedUpdatedAt);
 
