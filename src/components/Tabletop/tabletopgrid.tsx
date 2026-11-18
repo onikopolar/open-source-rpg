@@ -1036,10 +1036,12 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
                     const tokenInfo = todosItens[tokenIndex];
                     if (!tokenInfo || tokenInfo.bloqueado) return;
                     if (!isMaster && tokenInfo.oculto) return;
+                    const pos = interpolacao.getDisplayPosition(tokenId);
+                    const tela = pos ? worldToScreen(pos.x, pos.y, estadoUI.zoom, estadoUI.position) : tokenInfo.posicaoTela;
                     desenharBordaDeArrasto(
                         contexto,
-                        tokenInfo.posicaoTela.x,
-                        tokenInfo.posicaoTela.y,
+                        tela.x,
+                        tela.y,
                         tokenInfo.tamanhoTela.larguraTela,
                         tokenInfo.tamanhoTela.alturaTela,
                         arrasto.nome,
@@ -1049,7 +1051,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
                 });
             }
         },
-        [arrastosRemotos, tokensLocal, todosItens, isMaster]
+        [arrastosRemotos, tokensLocal, todosItens, isMaster, interpolacao, estadoUI.zoom, estadoUI.position]
     );
 
     const renderizarTudo = useCallback(() => {
@@ -1057,6 +1059,7 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         if (!canvas) return;
 
         interpolacao.tick(performance.now());
+        if (interpolacao.temAnimacoes()) agendarRender();
 
         {
             const preview = dragPreviewRef.current;

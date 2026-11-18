@@ -97,6 +97,7 @@ export function useInterpolacaoTokens() {
 
   return {
     animateTo,
+    temAnimacoes: () => animationsRef.current.size > 0,
     cancelAnimation,
     tick,
     getDisplayPosition,

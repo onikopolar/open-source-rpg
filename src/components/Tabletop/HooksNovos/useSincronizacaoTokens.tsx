@@ -205,7 +205,7 @@ export function useSincronizacaoTokens({
       if (sendoArrastadoRemotamente) arrastosTsRef.current[data.id] = Date.now();
 
       if (onAnimateTarget && data.x !== undefined && data.y !== undefined) {
-        onAnimateTarget(data.id, data.x, data.y, sendoArrastadoRemotamente ? true : undefined);
+        onAnimateTarget(data.id, data.x, data.y);
       }
 
       if (onTokenUpdate) {
