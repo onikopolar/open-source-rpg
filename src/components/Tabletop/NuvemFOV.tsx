@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { screenToWorld, worldToScreen } from './ConstantesMesa';
 
 // Tipos locais temporários (substituir por tipos reais quando possível)
@@ -422,7 +422,45 @@ export function useNuvemFOV({
     return false;
   }, [camadasNevoa, pontoDentroDaCamada]);
 
-  return {
+  // Verdadeiro só se o retângulo INTEIRO estiver dentro da névoa.
+  // Se qualquer parte estiver descoberta, devolve falso.
+  const retanguloCoberto = useCallback((x: number, y: number, largura: number, altura: number): boolean => {
+    const x2 = x + largura;
+    const y2 = y + altura;
+
+    const sobrepostas = camadasNevoa.filter(c => {
+      const w = c.larguraOriginal * c.escala;
+      const h = c.alturaOriginal * c.escala;
+      return c.x < x2 && c.x + w > x && c.y < y2 && c.y + h > y;
+    });
+    if (sobrepostas.length === 0) return false;
+
+    const limitar = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
+    const xs = [x, x2];
+    const ys = [y, y2];
+    for (const c of sobrepostas) {
+      const w = c.larguraOriginal * c.escala;
+      const h = c.alturaOriginal * c.escala;
+      xs.push(limitar(c.x, x, x2), limitar(c.x + w, x, x2));
+      ys.push(limitar(c.y, y, y2), limitar(c.y + h, y, y2));
+    }
+    xs.sort((a, b) => a - b);
+    ys.sort((a, b) => a - b);
+
+    // Cada célula entre bordas vizinhas precisa estar dentro de alguma camada.
+    for (let i = 0; i < xs.length - 1; i++) {
+      if (xs[i + 1] - xs[i] <= 0) continue;
+      const cx = (xs[i] + xs[i + 1]) / 2;
+      for (let j = 0; j < ys.length - 1; j++) {
+        if (ys[j + 1] - ys[j] <= 0) continue;
+        const cy = (ys[j] + ys[j + 1]) / 2;
+        if (!sobrepostas.some(c => pontoDentroDaCamada(c, cx, cy))) return false;
+      }
+    }
+    return true;
+  }, [camadasNevoa, pontoDentroDaCamada]);
+
+  return useMemo(() => ({
     modoDesenho,
     camadasNevoa,
     setCamadasNevoa,
@@ -449,6 +487,13 @@ export function useNuvemFOV({
     renderizarNevoa,
     getCamadaComInfo,
     encontrarCamadaNaPosicao,
-    estaCoberto
-  };
+    estaCoberto,
+    retanguloCoberto
+  }), [
+    modoDesenho, camadasNevoa, desenhando, inicioDesenho, fimDesenho,
+    ativarModoDesenho, desativarModoDesenho, iniciarDesenho, atualizarDesenho,
+    finalizarDesenho, limparTudo, desfazer, deletarCamada, atualizarEscalaCamada,
+    atualizarPosicaoCamada, telaParaMundo, setUIStateRef, renderizarNevoa,
+    getCamadaComInfo, encontrarCamadaNaPosicao, estaCoberto, retanguloCoberto
+  ]);
 }

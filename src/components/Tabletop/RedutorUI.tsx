@@ -515,6 +515,23 @@ export function uiReducer(state: UIState, action: Action): UIState {
         position: action.payload.position
       };
     }
+    case 'RESET_GESTO': {
+      return {
+        ...state,
+        tokenSendoArrastado: null,
+        camadaSendoArrastada: null,
+        tokenRedimensionando: null,
+        camadaRedimensionando: null,
+        modoRedimensionamento: null,
+        tamanhoInicialRedimensionamento: { largura: 0, altura: 0, escala: 1 },
+        boundingBoxGrupo: null,
+        offsetArrasto: { x: 0, y: 0 },
+        dragStartPosition: null,
+        mouseDownInfo: null,
+        areaSelecao: { ativo: false, inicioX: 0, inicioY: 0, fimX: 0, fimY: 0 },
+        ui: { ...state.ui, isDragging: false, isClickingToken: false, isClickingCamada: false, isSelectingArea: false },
+      };
+    }
     default:
       return state;
   }

@@ -50,6 +50,7 @@ export function useSincronizacaoTokens({
         (id) => agora - (arrastosTsRef.current[id] ?? 0) > LIMITE_MS
       );
       if (velhos.length === 0) return;
+      console.log('[AURA] timer derrubou', velhos.map((id) => id.slice(-6) + ' idade=' + (Date.now() - (arrastosTsRef.current[id] ?? 0)) + 'ms'));
       setArrastosRemotos((prev) => {
         const novo = { ...prev };
         velhos.forEach((id) => {
@@ -65,6 +66,13 @@ export function useSincronizacaoTokens({
   const emitirEvento = useCallback(
     (evento: string, dados: any) => {
       if (!socket || !socket.connected) return;
+      if (evento === 'tokenMoved') {
+        const w: any = window;
+        const t = performance.now();
+        const g = t - (w.__emitUlt ?? t);
+        w.__emitUlt = t;
+        if (g > 90 || (g > 0 && g < 15)) console.log('[EMIT-GAP]', Math.round(g) + 'ms');
+      }
       socket.emit(`tabletop:${evento}`, { ...dados, userId: socket.id });
     },
     [socket]
@@ -200,6 +208,14 @@ export function useSincronizacaoTokens({
 
     const handleTokenUpdated = (data: TokenUpdateData) => {
       if (deveIgnorarEvento(data)) return;
+      if (data.x !== undefined) {
+        const w: any = window;
+        const agoraGap = performance.now();
+        const ult = (w.__gapUlt = w.__gapUlt || {});
+        const gap = agoraGap - (ult[data.id] ?? agoraGap);
+        ult[data.id] = agoraGap;
+        if (gap > 90 || (gap > 0 && gap < 15)) console.log('[GAP]', Math.round(gap) + 'ms');
+      }
 
       const sendoArrastadoRemotamente = !!arrastosRemotosRef.current[data.id];
       if (sendoArrastadoRemotamente) arrastosTsRef.current[data.id] = Date.now();
@@ -266,6 +282,7 @@ export function useSincronizacaoTokens({
     };
 
     const handleTokenDragEnd = (data: { tokenId: string; userId?: string }) => {
+      console.log('[AURA] DragEnd recebido', data.tokenId.slice(-6), 'de', data.userId, new Date().toISOString().slice(11, 23));
       if (deveIgnorarEvento(data)) return;
 
       setArrastosRemotos((prev) => {
@@ -280,7 +297,7 @@ export function useSincronizacaoTokens({
       });
     };
 
-    const handleTokensMoved = (data: { userId?: string; tokens?: { id: string; x: number; y: number }[] }) => {
+    const handleTokensMoved = (data: { userId?: string; tokens?: { id: string; x: number; y: number; escala?: number }[] }) => {
       if (deveIgnorarEvento(data)) return;
 
       if (onAnimateTarget && data.tokens) {
@@ -295,10 +312,12 @@ export function useSincronizacaoTokens({
       if (onTokenUpdate && data.tokens) {
         onTokenUpdate(data, (prev) => {
           const novos = [...prev];
-          data.tokens?.forEach(({ id, x, y }) => {
+          data.tokens?.forEach(({ id, x, y, escala }) => {
             const index = novos.findIndex((t) => t.id === id);
             if (index !== -1) {
-              novos[index] = { ...novos[index], x, y };
+              novos[index] = escala !== undefined
+                ? { ...novos[index], x, y, escala }
+                : { ...novos[index], x, y };
             }
           });
           return novos;

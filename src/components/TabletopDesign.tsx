@@ -38,9 +38,7 @@ export function desenharBordaDeArrasto(
 ): void {
   ctx.save();
   ctx.strokeStyle = cor;
-  ctx.lineWidth = 6;
-  ctx.shadowColor = cor;
-  ctx.shadowBlur = 10;
+  ctx.lineWidth = 2;
 
   // Só o retângulo gira; a etiqueta fica reta
   ctx.save();
@@ -51,7 +49,7 @@ export function desenharBordaDeArrasto(
     ctx.rotate(anguloRotacaoCanvas(rotacao, 'selecao'));
     ctx.translate(-cx, -cy);
   }
-  ctx.strokeRect(x - 6, y - 6, largura + 12, altura + 12);
+  ctx.strokeRect(x - 2, y - 2, largura + 4, altura + 4);
   ctx.restore();
 
   ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';

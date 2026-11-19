@@ -123,11 +123,36 @@ function isTunnelRunning() {
 
 // ─── Processos ───────────────────────────────────────────────────
 
+function garantirBuild() {
+  const raiz = path.join(__dirname, '..');
+  const buildId = path.join(raiz, '.next', 'BUILD_ID');
+  const maisRecente = (dir) => {
+    let max = 0;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      const t = e.isDirectory() ? maisRecente(p) : fs.statSync(p).mtimeMs;
+      if (t > max) max = t;
+    }
+    return max;
+  };
+  let precisa = !fs.existsSync(buildId);
+  if (!precisa) {
+    precisa = maisRecente(path.join(raiz, 'src')) > fs.statSync(buildId).mtimeMs;
+  }
+  if (precisa) {
+    console.log('[dev]  Build ausente ou desatualizado — rodando next build (pode demorar)...');
+    execSync('npx next build', { cwd: raiz, stdio: 'inherit', env: { ...process.env, NODE_ENV: 'production' } });
+  } else {
+    console.log('[dev]  Build de producao em dia.');
+  }
+}
+
 function startServer() {
-  console.log('[dev]  Iniciando Next.js na porta', TUNNEL_PORT, '...');
+  garantirBuild();
+  console.log('[dev]  Iniciando Next.js (producao) na porta', TUNNEL_PORT, '...');
   const server = spawn('node', [SERVER_SCRIPT], {
     stdio: 'inherit',
-    env: { ...process.env },
+    env: { ...process.env, NODE_ENV: 'production' },
   });
   children.push(server);
 

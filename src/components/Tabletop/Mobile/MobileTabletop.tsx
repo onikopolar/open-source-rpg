@@ -45,6 +45,8 @@ interface MobileTabletopProps {
   processarArrastoToken: (...args: any[]) => Token[];
   processarRedimensionamento: (...args: any[]) => Token[];
   setStateDirect: (tokens: Token[]) => void;
+  dragPreviewRef?: React.MutableRefObject<Token[] | null>;
+  agendarRender?: () => void;
   atualizarToken: (tokenId: string, dados: any) => Promise<any>;
   fov: any;
   trazerTokenParaFrente: (tokenId: string) => void;
@@ -70,6 +72,9 @@ interface TouchStartInfo {
   longPressFired?: boolean;
   isResize?: boolean;
   canto?: string;
+  isGroupResize?: boolean;
+  boundingBoxGrupo?: any;
+  offsetGrupo?: { x: number; y: number };
 }
 
 export function useMobileTabletop({
@@ -97,6 +102,8 @@ export function useMobileTabletop({
   processarArrastoToken,
   processarRedimensionamento,
   setStateDirect,
+  dragPreviewRef,
+  agendarRender,
   atualizarToken,
   fov,
   trazerTokenParaFrente,
@@ -184,10 +191,13 @@ export function useMobileTabletop({
   }, [uiDispatch, isDraggingRef, dragInProgressRef]);
 
   const finalizarArrasto = useCallback(() => {
+    const previewFinal = dragPreviewRef?.current ?? null;
+    if (previewFinal) { dragPreviewRef!.current = null; setStateDirect(previewFinal); }
+    const fonteTokens = previewFinal ?? tokensState;
     if (dragInProgressRef.current && (uiState.tokenSendoArrastado || uiState.camadaSendoArrastada || uiState.tokensSelecionados.length > 0)) {
       if (uiState.tokenSendoArrastado) {
         const tokenId = uiState.tokenSendoArrastado.token.id;
-        const tokenData = tokensState.find((t: Token) => t.id === tokenId);
+        const tokenData = fonteTokens.find((t: Token) => t.id === tokenId);
         if (tokenData) {
           // Avisa os outros jogadores IMEDIATAMENTE (sem esperar a API)
           if (emitirTokenMoved) emitirTokenMoved(tokenId, { x: tokenData.x, y: tokenData.y });
@@ -217,7 +227,7 @@ export function useMobileTabletop({
       dragInProgressRef.current = false;
       teveMovimentoRef.current = false;
     }
-  }, [uiState, tokensState, emitirDragEnd, salvarToken, uiDispatch, teveMovimentoRef, dragInProgressRef, isMaster, finalizarCapturaArrasto]);
+  }, [uiState, tokensState, emitirDragEnd, salvarToken, uiDispatch, teveMovimentoRef, dragInProgressRef, isMaster, finalizarCapturaArrasto, dragPreviewRef, setStateDirect, emitirTokenMoved]);
 
   const getTouchDistance = (touches: React.TouchList): number => {
     if (!touches || touches.length < 2) return 0;
@@ -272,6 +282,18 @@ export function useMobileTabletop({
       }
 
       touchStartRef.current = null;
+      if (dragInProgressRef.current && teveMovimentoRef.current) {
+        finalizarArrasto();
+      } else if (isMaster && finalizarCapturaArrasto) {
+        finalizarCapturaArrasto();
+      }
+      uiDispatch({ type: 'RESET_GESTO' });
+      isDraggingRef.current = false;
+      dragInProgressRef.current = false;
+      resizeInProgressRef.current = false;
+      teveMovimentoRef.current = false;
+      isRightClickDragRef.current = false;
+      movimentoIniciadoRef.current = false;
       return;
     }
 
@@ -283,7 +305,56 @@ export function useMobileTabletop({
     const mouseY = relative.y;
     currentTouchId.current = touch.identifier;
 
-    const tokenSobre = verificarSeMouseSobreToken(mouseX, mouseY, 'esquerdo');
+    // Resize de grupo (igual ao mouse): o grupo age como um "grande token".
+    // O toque na bolinha da caixa do grupo tem prioridade sobre o token embaixo.
+    let grupoResize: { token: any; canto: string; boundingBoxMundo: any; offset: { x: number; y: number } } | null = null;
+    if (uiState.tokensSelecionados.length > 1) {
+      const infosGrupo = uiState.tokensSelecionados
+        .map((indice: number) => tokensComInfo[indice])
+        .filter((t: any) => t && !t.bloqueado);
+      const algumBloqueado = uiState.tokensSelecionados.some((indice: number) => {
+        const t = tokensState[indice];
+        return t && isTokenBlocked(t.id, t, uiState.tokensBloqueados, isMaster, fov);
+      });
+      if (!algumBloqueado && infosGrupo.length > 0) {
+        const bbTela = calcularBoundingBoxTela(infosGrupo);
+        if (bbTela) {
+          const cantoGrupo = detectarResizeHandle(
+            mouseX, mouseY,
+            bbTela.x, bbTela.y,
+            bbTela.largura, bbTela.altura,
+            uiState.zoom, 0
+          );
+          if (cantoGrupo) {
+            const bbMundo = calcularBoundingBoxMundo(infosGrupo);
+            if (bbMundo) {
+              const primeiro = infosGrupo[0];
+              grupoResize = {
+                token: {
+                  token: tokensState[primeiro.indice],
+                  indice: primeiro.indice,
+                  telaX: bbTela.x,
+                  telaY: bbTela.y,
+                  larguraTela: bbTela.largura,
+                  alturaTela: bbTela.altura,
+                },
+                canto: cantoGrupo.toLowerCase(),
+                boundingBoxMundo: bbMundo,
+                offset: { x: mouseX - bbTela.x, y: mouseY - bbTela.y },
+              };
+            }
+          }
+        }
+      }
+    }
+
+    // Jogador: ponto coberto pela névoa não pega token (igual ao mouse).
+    let pontoNaNevoa = false;
+    if (!isMaster && fov?.estaCoberto) {
+      const mundo = converterMouseParaMundo(mouseX, mouseY);
+      pontoNaNevoa = fov.estaCoberto(mundo.x, mundo.y);
+    }
+    const tokenSobre = (pontoNaNevoa || grupoResize) ? null : verificarSeMouseSobreToken(mouseX, mouseY, 'esquerdo');
 
     if (tokenSobre) {
       if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
@@ -320,6 +391,16 @@ export function useMobileTabletop({
       hasMoved: false,
       longPressFired: false
     };
+
+    if (grupoResize) {
+      touchStartRef.current.token = grupoResize.token;
+      touchStartRef.current.isPan = false;
+      touchStartRef.current.isResize = true;
+      touchStartRef.current.canto = grupoResize.canto;
+      touchStartRef.current.isGroupResize = true;
+      touchStartRef.current.boundingBoxGrupo = grupoResize.boundingBoxMundo;
+      touchStartRef.current.offsetGrupo = grupoResize.offset;
+    }
 
     if (tokenSobre) {
       const posicao = {
@@ -367,7 +448,7 @@ export function useMobileTabletop({
         }
       }
     }
-  }, [uiState, verificarSeMouseSobreToken, uiDispatch, tokensComInfo, containerRef, uiStateRef, tokensState, isMaster, fov]);
+  }, [uiState, verificarSeMouseSobreToken, converterMouseParaMundo, uiDispatch, tokensComInfo, containerRef, uiStateRef, tokensState, isMaster, fov, finalizarArrasto, finalizarCapturaArrasto, dragInProgressRef, teveMovimentoRef]);
 
   const handleTouchMove = useCallback((event: React.TouchEvent<HTMLDivElement>) => {
     if (!event.touches || event.touches.length === 0) return;
@@ -465,12 +546,24 @@ export function useMobileTabletop({
             isRightClickDragRef.current = true;
           }
         } else if (tokenSobre && touchStartRef.current.isResize) {
-          const tokenBloqueado = isTokenBlocked(tokenSobre.token.id, tokenSobre.token, uiState.tokensBloqueados, isMaster, fov);
-          if (!tokenBloqueado) {
-            iniciarRedimensionamento(tokenSobre.token, tokenSobre.indice, touchStartRef.current.canto!, {
-              x: mouseX - tokenSobre.telaX,
-              y: mouseY - tokenSobre.telaY
-            });
+          if (touchStartRef.current.isGroupResize) {
+            // Grupo = "grande token": mesmo início de gesto do mouse.
+            iniciarRedimensionamento(
+              tokenSobre.token,
+              tokenSobre.indice,
+              touchStartRef.current.canto!,
+              touchStartRef.current.offsetGrupo ?? { x: 0, y: 0 },
+              true,
+              touchStartRef.current.boundingBoxGrupo
+            );
+          } else {
+            const tokenBloqueado = isTokenBlocked(tokenSobre.token.id, tokenSobre.token, uiState.tokensBloqueados, isMaster, fov);
+            if (!tokenBloqueado) {
+              iniciarRedimensionamento(tokenSobre.token, tokenSobre.indice, touchStartRef.current.canto!, {
+                x: mouseX - tokenSobre.telaX,
+                y: mouseY - tokenSobre.telaY
+              });
+            }
           }
         } else {
           uiDispatch({ type: 'SET_UI_STATE', payload: { isDragging: true } });
@@ -493,7 +586,7 @@ export function useMobileTabletop({
               }
             }
 
-            const arrayAtual = isNevoa ? fov.camadasNevoa : tokensState;
+            const arrayAtual = isNevoa ? fov.camadasNevoa : (dragPreviewRef?.current ?? tokensState);
             const novosTokens = processarArrastoToken(
               mouseX, mouseY, itemInfo, uiState.offsetArrasto, arrayAtual,
               s.zoom, s.position, itemInfo.isGroupDrag || false,
@@ -502,7 +595,7 @@ export function useMobileTabletop({
             if (isNevoa && fov.setCamadasNevoa) {
               fov.setCamadasNevoa(novosTokens);
             } else if (!isNevoa && setStateDirect) {
-              setStateDirect(novosTokens);
+              if (dragPreviewRef && agendarRender) { dragPreviewRef.current = novosTokens; agendarRender(); } else { setStateDirect(novosTokens); }
             }
             if (!isNevoa) {
               if (podeEmitir(ultimoEmitRef, THROTTLE_MS)) {
@@ -567,7 +660,7 @@ export function useMobileTabletop({
         event.preventDefault();
       }
     });
-  }, [uiState, tokensState, fov, processarArrastoToken, processarRedimensionamento, setStateDirect, socket, tabletopId, emitirTokenMoved, emitirDragStart, isMaster, restringirPosicao, iniciarArrastoToken, iniciarRedimensionamento, trazerTokenParaFrente, emitirSelecao, iniciarCapturaArrasto, containerRef, uiStateRef, dragStartRef, isRightClickDragRef, movimentoIniciadoRef, rafRef, resizeInProgressRef, tokensComInfo, podeEmitir]);
+  }, [uiState, tokensState, fov, processarArrastoToken, processarRedimensionamento, setStateDirect, socket, tabletopId, emitirTokenMoved, emitirDragStart, isMaster, restringirPosicao, iniciarArrastoToken, iniciarRedimensionamento, trazerTokenParaFrente, emitirSelecao, iniciarCapturaArrasto, containerRef, uiStateRef, dragStartRef, isRightClickDragRef, movimentoIniciadoRef, rafRef, resizeInProgressRef, tokensComInfo, podeEmitir, dragPreviewRef, agendarRender]);
 
   const handleTouchEnd = useCallback((event: React.TouchEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -575,6 +668,20 @@ export function useMobileTabletop({
     if (longPressTimerRef.current) {
       clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
+    }
+
+    if (!touchStartRef.current) {
+      initialPinchDistance.current = 0;
+      if (event.touches.length === 0) {
+        uiDispatch({ type: 'RESET_GESTO' });
+        isDraggingRef.current = false;
+        dragInProgressRef.current = false;
+        resizeInProgressRef.current = false;
+        teveMovimentoRef.current = false;
+        isRightClickDragRef.current = false;
+        movimentoIniciadoRef.current = false;
+      }
+      return;
     }
 
     if (touchStartRef.current?.longPressFired) {
@@ -606,23 +713,34 @@ export function useMobileTabletop({
       }
 
       if (uiState.tokenRedimensionando) {
-        const tokenId = uiState.tokenRedimensionando.token.id;
-        const tokenData = tokensState.find((t: Token) => t.id === tokenId);
-        if (tokenData && salvarToken) {
-          // Avisa IMEDIATAMENTE via socket
-          if (emitirTokenMoved) {
-            emitirTokenMoved(tokenId, { escala: tokenData.escala, x: tokenData.x, y: tokenData.y });
-          }
-          // Salva no banco em background
-          salvarToken(tokenId, {
-            escala: tokenData.escala,
-            x: tokenData.x,
-            y: tokenData.y,
+        const resize = uiState.tokenRedimensionando;
+        // Grupo = "grande token": salva todos os tokens selecionados.
+        const alvosResize: Token[] = resize.isGroupResize
+          ? uiState.tokensSelecionados.map((i: number) => tokensState[i]).filter(Boolean)
+          : [tokensState.find((t: Token) => t.id === resize.token.id)].filter(Boolean);
+        if (salvarToken) {
+          alvosResize.forEach((tokenData: Token) => {
+            // Avisa IMEDIATAMENTE via socket
+            if (emitirTokenMoved) {
+              emitirTokenMoved(tokenData.id, { escala: tokenData.escala, x: tokenData.x, y: tokenData.y });
+            }
+            // Salva no banco em background
+            salvarToken(tokenData.id, {
+              escala: tokenData.escala,
+              x: tokenData.x,
+              y: tokenData.y,
+            });
           });
+        }
+        if (isMaster && finalizarCapturaArrasto) {
+          finalizarCapturaArrasto();
         }
       }
 
-      if (uiState.tokenRedimensionando || uiState.camadaRedimensionando) uiDispatch({ type: 'STOP_RESIZE' });
+      if (uiState.tokenRedimensionando || uiState.camadaRedimensionando) {
+        uiDispatch({ type: 'STOP_RESIZE' });
+        resizeStartStateRef.current = null;
+      }
       if (uiState.ui.isDragging) uiDispatch({ type: 'SET_UI_STATE', payload: { isDragging: false } });
       if (uiState.tokenSendoArrastado || uiState.camadaSendoArrastada) uiDispatch({ type: 'STOP_DRAG' });
     } else if (!touchStartRef.current?.hasMoved && touchStartRef.current?.token) {
@@ -651,9 +769,9 @@ export function useMobileTabletop({
     teveMovimentoRef.current = false;
     isRightClickDragRef.current = false;
 
-    uiDispatch({ type: 'SET_MOUSE_DOWN_INFO', payload: null });
-    uiDispatch({ type: 'SET_UI_STATE', payload: { isClickingToken: false } });
-  }, [uiState, tokensState, fov, finalizarArrasto, isMaster, salvarToken, emitirSelecao, finalizarCapturaArrasto, resizeStartStateRef, resizeInProgressRef, dragInProgressRef, teveMovimentoRef, isRightClickDragRef, isDraggingRef, uiDispatch]);
+    uiDispatch({ type: 'RESET_GESTO' });
+    if (dragPreviewRef?.current) { const sobra = dragPreviewRef.current; dragPreviewRef.current = null; setStateDirect(sobra); }
+  }, [uiState, tokensState, fov, finalizarArrasto, isMaster, salvarToken, emitirTokenMoved, emitirSelecao, finalizarCapturaArrasto, resizeStartStateRef, resizeInProgressRef, dragInProgressRef, teveMovimentoRef, isRightClickDragRef, isDraggingRef, uiDispatch, dragPreviewRef, setStateDirect]);
 
   return {
     handleMouseDown: handleTouchStart,

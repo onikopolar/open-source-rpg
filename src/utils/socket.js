@@ -29,7 +29,7 @@ socket.on('disconnect', (reason) => {
 // que esta conectado, mas a conexao morreu). Se ficou fora por mais de
 // LIMITE_ESCONDIDO_MS, fecha o transporte: o Manager reconecta e o
 // evento 'connect' faz os hooks reentrarem nas salas.
-const LIMITE_ESCONDIDO_MS = 5000;
+const LIMITE_ESCONDIDO_MS = 60000;
 let escondidoDesde = null;
 
 function aoVoltar() {
@@ -41,10 +41,28 @@ function aoVoltar() {
     return;
   }
 
-  if (tempoFora > LIMITE_ESCONDIDO_MS) {
-    socket.io.engine?.close();
-  }
+  if (tempoFora <= LIMITE_ESCONDIDO_MS) return;
+
+  // Fechar o engine força socket.id novo → useWebRTC refaz todo
+  // o P2P (disconnectAll + initWebRTC + N RTCPeerConnections + ICE).
+  // Só vale a pena se o socket estiver realmente morto. Um ping
+  // round-trip decide isso em ~ms, usando o handler que já existe
+  // em socket-server.js.
+  socket.timeout(3000).emit('ping', (err) => {
+    if (err) socket.io.engine?.close();
+  });
 }
+
+if (isBrowser) window.addEventListener('online', () => {
+  if (!socket.connected) {
+    if (!socket.active) socket.connect();
+    return;
+  }
+  // Rede mudou: a conexão antiga é suspeita. Ping decide.
+  socket.timeout(3000).emit('ping', (err) => {
+    if (err) socket.io.engine?.close();
+  });
+});
 
 if (isBrowser) {
   document.addEventListener('visibilitychange', () => {
@@ -53,12 +71,6 @@ if (isBrowser) {
     } else {
       aoVoltar();
     }
-  });
-
-  // Rede voltou (ex.: Wi-Fi para 4G): conexao antiga e invalida.
-  window.addEventListener('online', () => {
-    if (socket.connected) socket.io.engine?.close();
-    else if (!socket.active) socket.connect();
   });
 
   // bfcache (Safari/iOS): a pagina volta congelada, sem recarregar.

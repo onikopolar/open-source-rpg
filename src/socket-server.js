@@ -133,7 +133,11 @@ io.on('connection', (socket) => {
     io.to(`tabletop_${data.tabletopId}`).emit(event, data);
   };
 
-  socket.on('tabletop:tokenMoved', (data) => broadcast('tabletop:tokenUpdated', data));
+  socket.on('tabletop:tokenMoved', (data) => {
+    // socket.to() não devolve o pacote para quem enviou. O cliente já
+    // ignorava os próprios eventos, então só economiza tráfego.
+    socket.to(`tabletop_${data.tabletopId}`).emit('tabletop:tokenUpdated', data);
+  });
   socket.on('tabletop:tokensMoved', (data) => broadcast('tabletop:tokensMoved', data));
   socket.on('tabletop:tokenUpdated', (data) => broadcast('tabletop:tokenUpdated', data));
   socket.on('tabletop:tokenCreated', (data) => broadcast('tabletop:tokenCreated', data));
@@ -195,6 +199,18 @@ io.on('connection', (socket) => {
       });
     }
   });
+
+  // Avisa a sala que o peer saiu, para o P2P limpar sem esperar
+  // o timeout de ICE (~30s). `disconnecting` ainda tem socket.rooms
+  // populado; `disconnect` já limpou.
+  socket.on('disconnecting', () => {
+    for (const room of socket.rooms) {
+      if (room.startsWith('tabletop_')) {
+        socket.to(room).emit('webrtc:user-left', { userId: socket.id });
+      }
+    }
+  });
+
 
   socket.on('disconnect', () => {
     for (const [tokenId, tabletopId] of arrastosAtivos) {

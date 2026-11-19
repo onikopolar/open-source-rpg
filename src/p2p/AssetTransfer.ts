@@ -19,10 +19,13 @@ import { TransferState } from './types';
 import { p2pLog } from './logger';
 
 const CHUNK_SIZE = 16 * 1024; // 16KB
-const HEADER_SIZE = 4; // bytes do chunkIndex
+const INDEX_SIZE = 4;         // chunkIndex uint32 BE
+const ID_LEN_SIZE = 2;        // comprimento do assetId uint16 BE
+const MIN_HEADER_SIZE = INDEX_SIZE + ID_LEN_SIZE;
 
 interface ReceiveState {
   assetId: string;
+  peerId: string;
   chunks: (ArrayBuffer | null)[];
   totalChunks: number;
   receivedChunks: number;
@@ -33,6 +36,7 @@ interface ReceiveState {
 
 interface SendState {
   assetId: string;
+  peerId: string;
   chunks: ArrayBuffer[];
   totalChunks: number;
   channel: RTCDataChannel;
@@ -49,9 +53,35 @@ export class AssetTransfer {
   setOnProgress(cb: ProgressCallback): void { this.onProgress = cb; }
   setOnAssetReceived(cb: AssetReceivedCallback): void { this.onAssetReceived = cb; }
 
+  /**
+   * Cancela e libera todos os transfers associados a um peer.
+   * Chamado quando a conexão com esse peer cai (erro de DataChannel,
+   * ICE failed, peer saiu da sala). Sem isso, os buffers de chunks
+   * ficam presos para sempre porque o `AssetTransfer` não tem outra
+   * via de saber que o peer sumiu.
+   */
+  cancelPeer(peerId: string): void {
+    for (const [id, s] of this.receiveStates) {
+      if (s.peerId === peerId) this.receiveStates.delete(id);
+    }
+    for (const [id, s] of this.sendStates) {
+      if (s.peerId === peerId) this.sendStates.delete(id);
+    }
+  }
+
+  /**
+   * Cancela e libera todos os transfers em andamento. Chamado no
+   * teardown do hook (cleanup do useEffect, reconnect de socket).
+   */
+  cancelAll(): void {
+    this.receiveStates.clear();
+    this.sendStates.clear();
+  }
+
   // ─── Envio ─────────────────────────────────────────────
 
   async sendAsset(
+    peerId: string,
     channel: RTCDataChannel,
     assetId: string,
     blob: Blob,
@@ -70,7 +100,7 @@ export class AssetTransfer {
     }
 
     const state: SendState = {
-      assetId, chunks, totalChunks, channel, metadata,
+      assetId, peerId, chunks, totalChunks, channel, metadata,
       ackedChunks: new Set(),
     };
     this.sendStates.set(assetId, state);
@@ -137,8 +167,16 @@ export class AssetTransfer {
            totalChunks: number; totalBytes: number; category: string },
     sendAck: (msg: string) => void,
   ): void {
+    // Reenvio com mesmo assetId: descarta o state antigo antes de
+    // sobrescrever. Evita perder os chunks já recebidos quando o
+    // remetente reenvia o ASSET_START (glare/reconexão).
+    if (this.receiveStates.has(msg.assetId)) {
+      this.receiveStates.delete(msg.assetId);
+    }
+
     this.receiveStates.set(msg.assetId, {
       assetId: msg.assetId,
+      peerId,
       chunks: new Array(msg.totalChunks).fill(null),
       totalChunks: msg.totalChunks,
       receivedChunks: 0,
@@ -163,29 +201,36 @@ export class AssetTransfer {
   }
 
   private onBinaryChunk(peerId: string, buffer: ArrayBuffer): void {
-    if (buffer.byteLength < HEADER_SIZE) return;
-    const chunkIndex = new DataView(buffer, 0, HEADER_SIZE).getUint32(0, false);
-    const data = buffer.slice(HEADER_SIZE);
+    if (buffer.byteLength < MIN_HEADER_SIZE) return;
 
-    for (const [assetId, state] of this.receiveStates) {
-      if (chunkIndex < state.totalChunks && !state.chunks[chunkIndex]) {
-        state.chunks[chunkIndex] = data;
-        state.receivedChunks++;
+    const view = new DataView(buffer, 0, MIN_HEADER_SIZE);
+    const chunkIndex = view.getUint32(0, false);
+    const idLen = view.getUint16(INDEX_SIZE, false);
+    const dataOffset = MIN_HEADER_SIZE + idLen;
+    if (buffer.byteLength < dataOffset) return; // header truncado
 
-        // ACK
-        state.sendAck(JSON.stringify({ type: 'asset:ack', assetId, chunkIndex }));
+    const assetId = new TextDecoder().decode(
+      new Uint8Array(buffer, MIN_HEADER_SIZE, idLen)
+    );
 
-        const pct = Math.round((state.receivedChunks / state.totalChunks) * 100);
-        this.onProgress?.({
-          assetId, state: TransferState.TRANSFERRING,
-          bytesReceived: state.receivedChunks * CHUNK_SIZE,
-          totalBytes: state.metadata.totalBytes,
-          percentage: Math.min(pct, 100),
-          peerId,
-        });
-        return;
-      }
-    }
+    const state = this.receiveStates.get(assetId);
+    if (!state) return; // transfer cancelado ou não iniciado
+    if (chunkIndex >= state.totalChunks) return;
+    if (state.chunks[chunkIndex]) return; // duplicado
+
+    state.chunks[chunkIndex] = buffer.slice(dataOffset);
+    state.receivedChunks++;
+
+    state.sendAck(JSON.stringify({ type: 'asset:ack', assetId, chunkIndex }));
+
+    const pct = Math.round((state.receivedChunks / state.totalChunks) * 100);
+    this.onProgress?.({
+      assetId, state: TransferState.TRANSFERRING,
+      bytesReceived: state.receivedChunks * CHUNK_SIZE,
+      totalBytes: state.metadata.totalBytes,
+      percentage: Math.min(pct, 100),
+      peerId,
+    });
   }
 
   private onAssetAck(msg: { assetId: string; chunkIndex: number }): void {
@@ -197,11 +242,12 @@ export class AssetTransfer {
     if (state.ackedChunks.size >= state.totalChunks) {
       p2pLog.info('XFER', `${msg.assetId}: transferência concluída (${state.totalChunks} chunks)`);
       state.channel.send(JSON.stringify({ type: 'asset:complete', assetId: msg.assetId }));
+      const { metadata } = state;
       this.sendStates.delete(msg.assetId);
       this.onProgress?.({
         assetId: msg.assetId, state: TransferState.COMPLETE,
-        bytesReceived: state.metadata.totalBytes,
-        totalBytes: state.metadata.totalBytes,
+        bytesReceived: metadata.totalBytes,
+        totalBytes: metadata.totalBytes,
         percentage: 100, peerId: '',
       });
     } else {
@@ -215,7 +261,11 @@ export class AssetTransfer {
 
     const missing = state.chunks.findIndex(c => c === null);
     if (missing !== -1) {
-      console.error(`[AssetTransfer] Missing chunk ${missing} for ${msg.assetId}`);
+      // Sem o delete, o state (com todos os chunks recebidos) ficava
+      // no Map para sempre. Um transfer incompleto virava vazamento
+      // de memória permanente. Cancela e libera.
+      console.error(`[AssetTransfer] Missing chunk ${missing} for ${msg.assetId} — descartando`);
+      this.receiveStates.delete(msg.assetId);
       return;
     }
 
@@ -245,9 +295,13 @@ export class AssetTransfer {
 
   private sendChunk(state: SendState, idx: number): void {
     const data = state.chunks[idx];
-    const packet = new ArrayBuffer(HEADER_SIZE + data.byteLength);
-    new DataView(packet).setUint32(0, idx, false);
-    new Uint8Array(packet, HEADER_SIZE).set(new Uint8Array(data));
+    const idBytes = new TextEncoder().encode(state.assetId);
+    const packet = new ArrayBuffer(MIN_HEADER_SIZE + idBytes.byteLength + data.byteLength);
+    const view = new DataView(packet);
+    view.setUint32(0, idx, false);
+    view.setUint16(INDEX_SIZE, idBytes.byteLength, false);
+    new Uint8Array(packet, MIN_HEADER_SIZE, idBytes.byteLength).set(idBytes);
+    new Uint8Array(packet, MIN_HEADER_SIZE + idBytes.byteLength).set(new Uint8Array(data));
     try { state.channel.send(packet); } catch (e) {
       console.error(`[AssetTransfer] Chunk ${idx}/${state.totalChunks} failed:`, e);
     }

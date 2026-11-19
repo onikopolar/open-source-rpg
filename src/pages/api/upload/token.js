@@ -3,6 +3,7 @@
 import { IncomingForm } from 'formidable';
 import fs from 'fs';
 import path from 'path';
+import sharp from 'sharp';
 
 export const config = {
   api: {
@@ -62,7 +63,17 @@ export default async function handler(req, res) {
     const caminhoNovo = path.join(uploadDir, nomeArquivo);
 
     console.log('[API Upload] Movendo arquivo:', nomeArquivo);
-    fs.renameSync(caminhoAntigo, caminhoNovo);
+    let salvo = false;
+    if (['.png', '.jpg', '.jpeg', '.webp'].includes(ext.toLowerCase())) {
+      try {
+        await sharp(caminhoAntigo).rotate().resize({ width: 800, height: 800, fit: 'inside', withoutEnlargement: true }).toFile(caminhoNovo);
+        fs.unlinkSync(caminhoAntigo);
+        salvo = true;
+      } catch (e) {
+        console.error('[API Upload] sharp falhou, salvando original:', e.message);
+      }
+    }
+    if (salvo === false) fs.renameSync(caminhoAntigo, caminhoNovo);
     
     const url = `/uploads/tokens/${nomeArquivo}`;
     

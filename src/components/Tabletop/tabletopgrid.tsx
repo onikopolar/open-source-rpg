@@ -131,16 +131,23 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     const [estadoUI, despacharUI] = useReducer(uiReducer, customInitialState);
 
     useEffect(() => {
-        try {
-            const key = getStorageKey(tabletopId, isMaster, sheetId, playerName);
-            const stateToSave = {
-                zoom: estadoUI.zoom,
-                position: estadoUI.position,
-            };
-            localStorage.setItem(key, JSON.stringify(stateToSave));
-        } catch (e) {
-            // ignorar erros de armazenamento
-        }
+        // Espera 300ms sem mudança antes de gravar. Enquanto o mapa está sendo
+        // arrastado ou o zoom está girando, o timer é cancelado e reiniciado,
+        // então só a posição final é gravada.
+        const timer = setTimeout(() => {
+            try {
+                const key = getStorageKey(tabletopId, isMaster, sheetId, playerName);
+                const stateToSave = {
+                    zoom: estadoUI.zoom,
+                    position: estadoUI.position,
+                };
+                localStorage.setItem(key, JSON.stringify(stateToSave));
+            } catch (e) {
+                // ignorar erros de armazenamento
+            }
+        }, 300);
+
+        return () => clearTimeout(timer);
     }, [estadoUI.zoom, estadoUI.position, tabletopId, isMaster, sheetId, playerName]);
 
     const {
@@ -264,6 +271,20 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         }, [patchTokenLocal]),
     });
 
+    const handleTokenUpdate = useCallback(
+        (data: any, transform: (prev: Token[]) => Token[]) => {
+            setTokensLocal((prev: Token[]) => transform(prev));
+        },
+        [setTokensLocal]
+    );
+
+    const handleUIUpdate = useCallback(
+        (action: any) => {
+            despacharUI(action);
+        },
+        [despacharUI]
+    );
+
     const {
         arrastosRemotos,
         emitirSelecao,
@@ -285,12 +306,8 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
         playerName,
         tokensLocalRef,
         onStateSnapshot: handleStateSnapshot,
-        onTokenUpdate: (data: any, transform: (prev: Token[]) => Token[]) => {
-            setTokensLocal((prev: Token[]) => transform(prev));
-        },
-        onUIUpdate: (action: any) => {
-            despacharUI(action);
-        },
+        onTokenUpdate: handleTokenUpdate,
+        onUIUpdate: handleUIUpdate,
         onAnimateTarget: interpolacao.animateTo,
     });
 
@@ -404,9 +421,9 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     const enfileirarPorToken = useCallback(
         (tokenId: string, tarefa: () => Promise<void>): Promise<void> => {
             const anterior = filaSalvarRef.current.get(tokenId) ?? Promise.resolve();
-            const atual = anterior.catch(() => {}).then(tarefa);
+            const atual = anterior.catch(() => { }).then(tarefa);
             filaSalvarRef.current.set(tokenId, atual);
-            atual.catch(() => {}).finally(() => {
+            atual.catch(() => { }).finally(() => {
                 if (filaSalvarRef.current.get(tokenId) === atual) {
                     filaSalvarRef.current.delete(tokenId);
                 }
@@ -419,34 +436,34 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
     const salvarToken = useCallback(
         (tokenId: string, dados: any): Promise<void> => {
             const executar = async () => {
-            const tokenAtual = tokensLocalRef.current.find(
-                (t: Token) => t.id === tokenId || t.tokenId === tokenId
-            );
-            const expectedUpdatedAt = tokenAtual?.updatedAt;
+                const tokenAtual = tokensLocalRef.current.find(
+                    (t: Token) => t.id === tokenId || t.tokenId === tokenId
+                );
+                const expectedUpdatedAt = tokenAtual?.updatedAt;
 
-            console.log('[LOG salvar] ini', tokenId.slice(-6), 'esperado=', expectedUpdatedAt, 'dados=', JSON.stringify(dados), Math.round(performance.now()));
-            const resultado = await atualizarComVersao(tokenId, dados, expectedUpdatedAt);
-            console.log('[LOG salvar] fim', tokenId.slice(-6), 'ok=', resultado?.ok, 'code=', resultado?.code, 'novo=', resultado?.data?.updatedAt, 'banco=', resultado?.current?.updatedAt, 'refAgora=', tokensLocalRef.current.find((t: Token) => t.id === tokenId || t.tokenId === tokenId)?.updatedAt, Math.round(performance.now()));
+                console.log('[LOG salvar] ini', tokenId.slice(-6), 'esperado=', expectedUpdatedAt, 'dados=', JSON.stringify(dados), Math.round(performance.now()));
+                const resultado = await atualizarComVersao(tokenId, dados, expectedUpdatedAt);
+                console.log('[LOG salvar] fim', tokenId.slice(-6), 'ok=', resultado?.ok, 'code=', resultado?.code, 'novo=', resultado?.data?.updatedAt, 'banco=', resultado?.current?.updatedAt, 'refAgora=', tokensLocalRef.current.find((t: Token) => t.id === tokenId || t.tokenId === tokenId)?.updatedAt, Math.round(performance.now()));
 
-            if (resultado?.ok) {
-                // Sincroniza o updatedAt novo no ref local, para o próximo PUT
-                // usar a versão que o servidor acabou de confirmar.
-                if (resultado.data?.updatedAt) {
-                    patchTokenLocal(tokenId, { updatedAt: resultado.data.updatedAt });
+                if (resultado?.ok) {
+                    // Sincroniza o updatedAt novo no ref local, para o próximo PUT
+                    // usar a versão que o servidor acabou de confirmar.
+                    if (resultado.data?.updatedAt) {
+                        patchTokenLocal(tokenId, { updatedAt: resultado.data.updatedAt });
+                    }
+                    emitirSeOnline(() => {
+                        emitirTokenMovedComHistorico(tokenId, dados);
+                        emitirDragEnd(tokenId);
+                    });
+                } else if (resultado?.code === 'STALE_WRITE' && resultado.current) {
+                    // Servidor tem versão mais nova: aplica o estado real e NÃO emite.
+                    // Os outros clientes já estão corretos; emitir sobrescreveria e
+                    // causaria o "volta pra trás" que estamos eliminando.
+                    console.warn('[salvarToken] STALE_WRITE — estado resincronizado');
+                    patchTokenLocal(tokenId, resultado.current);
+                } else {
+                    console.error('[salvarToken] falha ao persistir', resultado);
                 }
-                emitirSeOnline(() => {
-                    emitirTokenMovedComHistorico(tokenId, dados);
-                    emitirDragEnd(tokenId);
-                });
-            } else if (resultado?.code === 'STALE_WRITE' && resultado.current) {
-                // Servidor tem versão mais nova: aplica o estado real e NÃO emite.
-                // Os outros clientes já estão corretos; emitir sobrescreveria e
-                // causaria o "volta pra trás" que estamos eliminando.
-                console.warn('[salvarToken] STALE_WRITE — estado resincronizado');
-                patchTokenLocal(tokenId, resultado.current);
-            } else {
-                console.error('[salvarToken] falha ao persistir', resultado);
-            }
             };
 
             return enfileirarPorToken(tokenId, executar);
@@ -718,7 +735,6 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             return null;
         }
         contextRef.current = canvas.getContext('2d', {
-            willReadFrequently: true,
             alpha: true,
         });
         if (contextRef.current) {
@@ -743,24 +759,26 @@ function TabletopGrid({ isMaster = true, sheetId = null, playerName = null }: Ta
             contexto.strokeStyle = `rgba(255, 255, 255, ${grade.alpha})`;
             contexto.lineWidth = grade.strokeWidth;
 
+            // Um único caminho por grade: todas as linhas entram no mesmo
+            // beginPath e o stroke() roda uma vez só.
+            contexto.beginPath();
+
             // floor: as linhas não passam do fim do mundo
             const stepsX = Math.floor(WORLD_WIDTH / grade.size);
             for (let i = 0; i <= stepsX; i++) {
                 const x = i * grade.size;
-                contexto.beginPath();
                 contexto.moveTo(x, 0);
                 contexto.lineTo(x, WORLD_HEIGHT);
-                contexto.stroke();
             }
 
             const stepsY = Math.floor(WORLD_HEIGHT / grade.size);
             for (let j = 0; j <= stepsY; j++) {
                 const y = j * grade.size;
-                contexto.beginPath();
                 contexto.moveTo(0, y);
                 contexto.lineTo(WORLD_WIDTH, y);
-                contexto.stroke();
             }
+
+            contexto.stroke();
         }
 
         contexto.restore();

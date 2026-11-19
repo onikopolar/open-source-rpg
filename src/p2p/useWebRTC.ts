@@ -19,7 +19,6 @@ import {
 } from './index';
 import type {
   AssetMetadata,
-  TransferProgress,
   AssetReceivedCallback,
   ProgressCallback,
   WebRTCConfig,
@@ -55,9 +54,6 @@ export interface UseWebRTCReturn {
     metadata: AssetMetadata
   ) => Promise<void>;
 
-  /** Transfers em andamento */
-  transfers: Map<string, TransferProgress>;
-
   /** Lista de peers conectados */
   connectedPeers: string[];
 
@@ -92,9 +88,6 @@ export function useWebRTC(options: UseWebRTCOptions): UseWebRTCReturn {
 
   const [isReady, setIsReady] = useState(false);
   const [connectedPeers, setConnectedPeers] = useState<string[]>([]);
-  const [transfers, setTransfers] = useState<Map<string, TransferProgress>>(
-    new Map()
-  );
 
   // ─── Inicialização ─────────────────────────────────────
 
@@ -118,6 +111,7 @@ export function useWebRTC(options: UseWebRTCOptions): UseWebRTCReturn {
     return () => {
       // Cleanup
       peerManagerRef.current?.disconnectAll();
+      assetTransferRef.current?.cancelAll();
       signalingRef.current?.unregisterHandlers();
       signalingRef.current = null;
       peerManagerRef.current = null;
@@ -134,14 +128,10 @@ export function useWebRTC(options: UseWebRTCOptions): UseWebRTCReturn {
     assetTransferRef.current = assetTransfer;
 
     if (onProgress) {
-      assetTransfer.setOnProgress((progress) => {
-        onProgress(progress);
-        setTransfers((prev) => {
-          const next = new Map(prev);
-          next.set(progress.assetId, progress);
-          return next;
-        });
-      });
+      // Repassa direto: o consumidor decide o que fazer com o progresso.
+      // Sem estado local de transfers (ninguém lia, e o `new Map(prev)`
+      // por chunk seria churn de CPU no dia em que passassem um callback).
+      assetTransfer.setOnProgress(onProgress);
     }
 
     if (onAssetReceived) {
@@ -156,6 +146,10 @@ export function useWebRTC(options: UseWebRTCOptions): UseWebRTCReturn {
         onPeersChanged?.(peers);
       },
       onPeerDisconnected: (peerId) => {
+        // Libera os buffers de chunk pendentes desse peer. Sem isso,
+        // um transfer interrompido pela queda do peer ficaria no
+        // `AssetTransfer` para sempre.
+        assetTransfer.cancelPeer(peerId);
         connectedPeersRef.current.delete(peerId);
         pendingConnectionsRef.current.delete(peerId);
         const peers = Array.from(connectedPeersRef.current);
@@ -175,6 +169,14 @@ export function useWebRTC(options: UseWebRTCOptions): UseWebRTCReturn {
       },
       onError: (peerId, error) => {
         console.error(`[useWebRTC] Peer ${peerId} error:`, error);
+        // DataChannel error não é recuperável: descarta os transfers
+        // pendentes desse peer junto com a conexão.
+        assetTransfer.cancelPeer(peerId);
+        connectedPeersRef.current.delete(peerId);
+        pendingConnectionsRef.current.delete(peerId);
+        const peers = Array.from(connectedPeersRef.current);
+        setConnectedPeers(peers);
+        onPeersChanged?.(peers);
       },
     }, config);
     peerManagerRef.current = peerManager;
@@ -202,15 +204,40 @@ export function useWebRTC(options: UseWebRTCOptions): UseWebRTCReturn {
       }
     };
 
+    // Peer saiu da sala: limpa imediatamente em vez de esperar
+    // o timeout de ICE (~30s). Dispara em `disconnecting` no servidor.
+    const handleUserLeft = (data: { userId: string }) => {
+      if (data.userId === socket.id) return;
+      peerManagerRef.current?.disconnect(data.userId);
+      assetTransferRef.current?.cancelPeer(data.userId);
+      connectedPeersRef.current.delete(data.userId);
+      pendingConnectionsRef.current.delete(data.userId);
+      setConnectedPeers(Array.from(connectedPeersRef.current));
+    };
+
+    // connectionStateRecovery preserva socket.id: o efeito de
+    // [socket?.id] não re-roda e o P2P local fica dessincronizado
+    // dos peers que nos derrubaram via webrtc:user-left. Resync
+    // explícito, idempotente (connectIfNew/connectTo já são).
+    const resyncOnRecovery = () => {
+      if (!socket.recovered) return;
+      connectedPeersRef.current.clear();
+      socket.emit('webrtc:get-users', { tabletopId });
+    };
+
     // Solicita lista de usuários na sala
     socket.emit('webrtc:get-users', { tabletopId });
 
     socket.on('webrtc:user-joined', handleUserJoined);
     socket.on('webrtc:room-users', handleRoomUsers);
+    socket.on('webrtc:user-left', handleUserLeft);
+    socket.on('connect', resyncOnRecovery);
 
     return () => {
       socket.off('webrtc:user-joined', handleUserJoined);
       socket.off('webrtc:room-users', handleRoomUsers);
+      socket.off('webrtc:user-left', handleUserLeft);
+      socket.off('connect', resyncOnRecovery);
     };
   }, [socket, tabletopId, isReady]);
 
@@ -248,18 +275,27 @@ export function useWebRTC(options: UseWebRTCOptions): UseWebRTCReturn {
         if (!newChannel) {
           throw new Error(`Cannot connect to peer ${peerId}`);
         }
-        // Espera o channel abrir
+        // Espera o channel abrir. `addEventListener` com `once` em vez
+        // de `newChannel.onopen =` para não sobrescrever o handler que
+        // `setupDataChannel` registrou (que dispara onPeerConnected).
         await new Promise<void>((resolve, reject) => {
           const timeout = setTimeout(
             () => reject(new Error('Connection timeout')),
             15000
           );
-          newChannel.onopen = () => {
+          const onOpen = () => {
             clearTimeout(timeout);
             resolve();
           };
+          if (newChannel.readyState === 'open') {
+            clearTimeout(timeout);
+            resolve();
+            return;
+          }
+          newChannel.addEventListener('open', onOpen, { once: true });
         });
         await assetTransferRef.current?.sendAsset(
+          peerId,
           newChannel,
           assetId,
           blob,
@@ -267,6 +303,7 @@ export function useWebRTC(options: UseWebRTCOptions): UseWebRTCReturn {
         );
       } else {
         await assetTransferRef.current?.sendAsset(
+          peerId,
           channel,
           assetId,
           blob,
@@ -304,12 +341,14 @@ export function useWebRTC(options: UseWebRTCOptions): UseWebRTCReturn {
 
   const disconnect = useCallback((peerId: string) => {
     peerManagerRef.current?.disconnect(peerId);
+    assetTransferRef.current?.cancelPeer(peerId);
     connectedPeersRef.current.delete(peerId);
     setConnectedPeers(Array.from(connectedPeersRef.current));
   }, []);
 
   const disconnectAll = useCallback(() => {
     peerManagerRef.current?.disconnectAll();
+    assetTransferRef.current?.cancelAll();
     connectedPeersRef.current.clear();
     setConnectedPeers([]);
   }, []);
@@ -317,7 +356,6 @@ export function useWebRTC(options: UseWebRTCOptions): UseWebRTCReturn {
   return {
     sendAssetTo,
     sendAssetToAll,
-    transfers,
     connectedPeers,
     connectTo,
     disconnect,

@@ -114,15 +114,7 @@ export function useRedimensionamentoToken({
 
             const boxW = estadoInicial.boundingBox.largura;
             const boxH = estadoInicial.boundingBox.altura;
-            const bx = estadoInicial.boundingBox.x;
-            const by = estadoInicial.boundingBox.y;
             const modo = modoRedimensionamento?.toLowerCase();
-
-            let anchorX: number, anchorY: number;
-            if (modo === 'se')      { anchorX = bx;       anchorY = by; }
-            else if (modo === 'sw') { anchorX = bx + boxW; anchorY = by; }
-            else if (modo === 'ne') { anchorX = bx;        anchorY = by + boxH; }
-            else                    { anchorX = bx + boxW; anchorY = by + boxH; } // nw
 
             const mouseInicialX = estadoInicial.mouseInicialMundo!.x;
             const mouseInicialY = estadoInicial.mouseInicialMundo!.y;
@@ -137,18 +129,18 @@ export function useRedimensionamentoToken({
             const dy = mundo.y - mouseInicialY;
             const deltaProjetado = dx * dirX + dy * dirY;
             let escalaFinal = 1 + deltaProjetado / distDiagonal;
-            escalaFinal = Math.max(0.1, escalaFinal);
 
+            // Mesma regra do token sozinho: só mínimo de 0.1, sem teto.
+            // O fator é único para o grupo todo (um "grande token"), então
+            // o mínimo é o do token mais próximo de 0.1.
             let limiteMin = 0.1;
-            let limiteMax = 4.0;
             indicesGrupo.forEach(indice => {
                 const t = estadoInicial.tokens?.[indice];
                 if (t && t.escala > 0) {
                     limiteMin = Math.max(limiteMin, 0.1 / t.escala);
-                    limiteMax = Math.min(limiteMax, 4.0 / t.escala);
                 }
             });
-            escalaFinal = clamp(escalaFinal, limiteMin, limiteMax);
+            escalaFinal = Math.max(limiteMin, escalaFinal);
 
             if (isNaN(escalaFinal) || escalaFinal <= 0) {
                 return tokensAtuais;
@@ -162,15 +154,11 @@ export function useRedimensionamentoToken({
                     const relX = tokenInicial.x - estadoInicial.centro!.x;
                     const relY = tokenInicial.y - estadoInicial.centro!.y;
 
-                    const novoX = estadoInicial.centro!.x + (relX * escalaFinal);
-                    const novoY = estadoInicial.centro!.y + (relY * escalaFinal);
-                    const novaEscala = clamp(tokenInicial.escala * escalaFinal, 0.1, 4.0);
-
                     novosTokens[indice] = {
                         ...novosTokens[indice],
-                        x: novoX,
-                        y: novoY,
-                        escala: novaEscala
+                        x: estadoInicial.centro!.x + (relX * escalaFinal),
+                        y: estadoInicial.centro!.y + (relY * escalaFinal),
+                        escala: tokenInicial.escala * escalaFinal
                     };
                 }
             });

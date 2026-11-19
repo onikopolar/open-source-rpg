@@ -1,5 +1,5 @@
 // src/components/Tabletop/HooksNovos/useInterpolacaoTokens.ts
-import { useRef, useCallback } from 'react';
+import { useRef, useCallback, useMemo } from 'react';
 
 // Tipos para as animações
 interface TokenAnimation {
@@ -95,11 +95,16 @@ export function useInterpolacaoTokens() {
     return displaySnapshotRef.current.get(tokenId) ?? null;
   }, []);
 
-  return {
-    animateTo,
-    temAnimacoes: () => animationsRef.current.size > 0,
-    cancelAnimation,
-    tick,
-    getDisplayPosition,
-  };
+  const temAnimacoes = useCallback(() => animationsRef.current.size > 0, []);
+
+  return useMemo(
+    () => ({
+      animateTo,
+      temAnimacoes,
+      cancelAnimation,
+      tick,
+      getDisplayPosition,
+    }),
+    [animateTo, temAnimacoes, cancelAnimation, tick, getDisplayPosition]
+  );
 }

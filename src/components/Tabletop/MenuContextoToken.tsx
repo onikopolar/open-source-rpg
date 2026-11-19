@@ -115,7 +115,7 @@ export const MenuContextoToken = React.forwardRef<HTMLDivElement, MenuContextoTo
       atualizarToken(id, { oculto: ocultar }).then(() => {
         despacharUI({ type: 'SET_TOKEN_VISIBILITY', payload: { tokenId: id, oculto: ocultar } });
         emitirSeConectado(emitirTokenVisibilityChanged, id, ocultar);
-      }).catch(() => {});
+      }).catch(() => { });
     });
     patchGrupoLocal(idsDoGrupo, { oculto: ocultar });
     feedback(ocultar ? 'Tokens ocultados' : 'Tokens visíveis');
@@ -128,7 +128,7 @@ export const MenuContextoToken = React.forwardRef<HTMLDivElement, MenuContextoTo
       atualizarToken(id, { bloqueado: bloquear }).then(() => {
         despacharUI({ type: 'SET_TOKEN_BLOCK', payload: { tokenId: id, bloqueado: bloquear } });
         emitirSeConectado(emitirTokenLockChanged, id, bloquear);
-      }).catch(() => {});
+      }).catch(() => { });
     });
     patchGrupoLocal(idsDoGrupo, { bloqueado: bloquear });
     feedback(bloquear ? 'Tokens bloqueados' : 'Tokens desbloqueados');
@@ -174,9 +174,17 @@ export const MenuContextoToken = React.forwardRef<HTMLDivElement, MenuContextoTo
 
     patchTokenLocal(tokenId!, { invertido: novoEstado });
 
+    // Emite já, sem esperar o PUT: os outros jogadores veem na hora.
+    // Se o PUT falhar, o catch emite o estado anterior para desfazer.
+    emitirSeConectado(emitirTokenInverted, tokenId!, novoEstado);
+
     atualizarToken(tokenId!, { invertido: novoEstado })
-      .then(() => {
-        emitirSeConectado(emitirTokenInverted, tokenId!, novoEstado);
+      .then((resultado) => {
+        // atualizarToken não lança erro: falha vem como { ok: false }.
+        // Lançar aqui manda a falha para o catch, que já sabe reverter.
+        if (!resultado?.ok) {
+          throw new Error(resultado?.error || 'Falha ao salvar a inversão');
+        }
         feedback(novoEstado ? 'Token invertido' : 'Token normal');
       })
       .catch((err) => {
@@ -243,7 +251,12 @@ export const MenuContextoToken = React.forwardRef<HTMLDivElement, MenuContextoTo
     }
 
     deletarToken(tokenId!)
-      .then(() => {
+      .then((ok) => {
+        // deletarToken não lança erro: devolve false quando falha.
+        // Lançar aqui manda a falha para o catch, e o token fica onde está.
+        if (!ok) {
+          throw new Error('O servidor não confirmou a exclusão');
+        }
         setTokensLocal((prev) => prev.filter((t) => t.id !== tokenId));
         emitirSeConectado(emitirTokenDeleted, tokenId!);
         feedback('Token deletado');
@@ -252,7 +265,7 @@ export const MenuContextoToken = React.forwardRef<HTMLDivElement, MenuContextoTo
         console.error('[MenuContextoToken] Erro ao deletar token:', err);
         feedback('Erro ao deletar token', 'error');
       });
-
+      
     onFechar();
   };
 

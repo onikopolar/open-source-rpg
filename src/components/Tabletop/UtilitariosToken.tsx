@@ -321,7 +321,11 @@ export const isTokenBlocked = (
   fov: any
 ): boolean => {
   if (tokensBloqueados[tokenId] === true) return true;
-  if (!isMaster && token && fov?.estaCoberto && fov.estaCoberto(token.x, token.y)) return true;
+  if (!isMaster && token && fov?.retanguloCoberto) {
+    const largura = (token.larguraOriginal || 50) * (token.escala || 1);
+    const altura = (token.alturaOriginal || 50) * (token.escala || 1);
+    if (fov.retanguloCoberto(token.x, token.y, largura, altura)) return true;
+  }
   return false;
 };
 
@@ -380,13 +384,30 @@ export const excluirTokensEmLote = (
   console.log('[DEBUG] ids valido, excluindo');
 
   Promise.all(ids.map(id => deletarToken(id)))
-    .then(() => {
-      setTokensLocal?.(prev => prev.filter(t => !ids.includes(t.id)));
-      ids.forEach(id => {
-        if (socket?.connected && emitirTokenDeleted) emitirTokenDeleted(id);
-      });
-      despacharUI({ type: 'SELECT_TOKEN', payload: null });
-      despacharUI({ type: 'SET_FEEDBACK', payload: { message: `${ids.length} tokens deletados`, type: 'success' } });
+    .then((resultados) => {
+      // deletarToken não lança erro: devolve false quando falha.
+      // Só trata como apagado o que o servidor confirmou.
+      const apagados = ids.filter((_, i) => resultados[i] === true);
+      const falhas = ids.length - apagados.length;
+
+      if (apagados.length > 0) {
+        setTokensLocal?.(prev => prev.filter(t => !apagados.includes(t.id)));
+        apagados.forEach(id => {
+          if (socket?.connected && emitirTokenDeleted) emitirTokenDeleted(id);
+        });
+        despacharUI({ type: 'SELECT_TOKEN', payload: null });
+      }
+
+      let message = `${apagados.length} tokens deletados`;
+      let type = 'success';
+      if (apagados.length === 0) {
+        message = 'Erro ao deletar tokens';
+        type = 'error';
+      } else if (falhas > 0) {
+        message = `${apagados.length} deletados, ${falhas} falharam`;
+        type = 'warning';
+      }
+      despacharUI({ type: 'SET_FEEDBACK', payload: { message, type } });
     })
     .catch(() => despacharUI({ type: 'SET_FEEDBACK', payload: { message: 'Erro ao deletar tokens', type: 'error' } }));
 

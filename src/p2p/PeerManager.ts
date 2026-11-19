@@ -179,6 +179,10 @@ export class PeerManager {
       } else if (state === 'failed' || state === 'disconnected') {
         p2pLog.warn('PEER', `Desconectado de ${peerId.slice(0, 8)} (${state})`);
         this.callbacks.onPeerDisconnected(peerId);
+        // `failed` é terminal: fecha e remove do Map para não vazar.
+        // `disconnected` costuma recuperar sozinho e só vira `failed`
+        // depois de um timeout — nesse caso a limpeza já acontece lá.
+        if (state === 'failed') this.disconnect(peerId);
       }
     };
 
@@ -356,6 +360,9 @@ export class PeerManager {
     channel.onclose = () => {
       p2pLog.info('PEER', `DataChannel fechado [${peerId.slice(0, 8)}]`);
       this.callbacks.onPeerDisconnected(peerId);
+      // Fecha o RTCPeerConnection e remove do Map. Idempotente:
+      // se o peer já foi removido, `disconnect` é no-op.
+      this.disconnect(peerId);
     };
 
     channel.onerror = (event) => {
@@ -364,6 +371,10 @@ export class PeerManager {
         `DataChannel error with peer ${peerId}: ${JSON.stringify(event)}`
       );
       this.callbacks.onError(peerId, error);
+      // Erro de DataChannel não é recuperável: descarta a conexão
+      // para liberar RAM/CPU. O `onclose` dispara em seguida e chama
+      // `disconnect` de novo — é no-op, sem loop.
+      this.disconnect(peerId);
     };
   }
 
