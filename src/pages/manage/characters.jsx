@@ -1,3 +1,4 @@
+import { getHealth } from '../../utils/health';
 import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
 import { Container, Box, Typography, Button, Grid, Paper, IconButton } from '@mui/material';
@@ -90,7 +91,7 @@ export default function ManageCharacters() {
                       {character.name}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                      PV: {character.current_hit_points}/{character.max_hit_points}
+                      PV: {getHealth(character).current}/{getHealth(character).max}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
                       ID: {character.id}

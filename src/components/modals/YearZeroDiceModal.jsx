@@ -50,17 +50,18 @@ const THEME = {
 };
 
 // ======================= TABELA DE PÂNICO =========================
+
 const PANIC_TABLE = [
   { range: "1–6", label: "SEGURANDO A ONDA", effect: "Você consegue manter seus nervos sob controle. Muito mal." },
-  { range: "7", label: "TIQUE NERVOSO", effect: "Seu NÍVEL DE ESTRESSE, e o de todos os PJs amigáveis em distância CURTA de você, aumentam em 1." },
-  { range: "8", label: "TREMEDEIRA", effect: "Todas as rolagens de habilidade usando AGILIDADE sofrem −2 até que seu pânico pare." },
-  { range: "9", label: "SOLTAR ITEM", effect: "Você solta uma arma ou outro item importante — a MJ decide qual. Seu NÍVEL DE ESTRESSE aumenta em 1." },
-  { range: "10", label: "CONGELAR", effect: "Paralisado pelo medo por uma Rodada, perdendo sua próxima ação. Seu estresse e o de aliados próximos aumentam em 1." },
-  { range: "11", label: "BUSCAR COBERTURA", effect: "Use sua próxima ação para se afastar do perigo. Seu estresse diminui em 1, mas o de aliados próximos aumenta em 1." },
-  { range: "12", label: "GRITO", effect: "Você grita por uma Rodada. Seu estresse diminui em 1, mas aliados que ouvem devem fazer uma Rolagem de Pânico." },
-  { range: "13", label: "FUGA", effect: "Fuja para um lugar seguro. Não ataca nem arrisca. Seu estresse diminui em 1, mas aliados que te veem devem rolar pânico." },
-  { range: "14", label: "FRENESI", effect: "Ataque a pessoa/criatura mais próxima — amigável ou não — até que um de vocês esteja Quebrado." },
-  { range: "15+", label: "CATATÔNICO", effect: "Você cai no chão, imóvel e mudo, olhando fixamente para o nada." },
+  { range: "7", label: "TIQUE NERVOSO", effect: "Seu NÍVEL DE ESTRESSE, e o NÍVEL DE ESTRESSE de todos os PJs amigáveis a uma distância CURTA de você, aumentam em um." },
+  { range: "8", label: "TREMEDEIRA", effect: "Você começa a tremer incontrolavelmente. Todas as rolagens de habilidade usando AGILIDADE sofrem uma modificação de −2 até que seu pânico pare." },
+  { range: "9", label: "SOLTAR ITEM", effect: "Seja por estresse, confusão ou pela percepção de que todos vão morrer de qualquer maneira, você solta uma arma ou outro item importante — a MJ decide qual. Seu NÍVEL DE ESTRESSE aumenta imediatamente em um." },
+  { range: "10", label: "CONGELAR", effect: "Você está paralisado pelo medo ou pelo estresse por uma Rodada, perdendo sua próxima ação lenta. Seu NÍVEL DE ESTRESSE, e o NÍVEL DE ESTRESSE de todos os PJs amigáveis a distância CURTA de você, aumentam em um." },
+  { range: "11", label: "BUSCAR COBERTURA", effect: "Você deve usar sua próxima ação para se afastar do perigo e encontrar um local seguro, se possível. Você tem permissão para fazer um teste de recuo (consulte a página 93) se tiver um inimigo no alcance ENGAJADO. Seu NÍVEL DE ESTRESSE diminui em um, mas o NÍVEL DE ESTRESSE de todos os PJs amigáveis a distância CURTA de você aumenta em um. Após uma Rodada, você pode agir normalmente." },
+  { range: "12", label: "GRITO", effect: "Você grita o mais alto possível por uma Rodada, perdendo sua próxima ação lenta. Seu NÍVEL DE ESTRESSE diminui em um, mas todos os personagens amigáveis que ouvem seu grito devem fazer uma Rolagem de Pânico imediata." },
+  { range: "13", label: "FUGA", effect: "Você simplesmente não aguenta mais. Você deve fugir para um lugar seguro e se recusar a deixá-lo. Você não atacará ninguém e não tentará nada perigoso. Você não tem permissão para fazer um teste de recuo (consulte a página 93) se tiver um inimigo no alcance ENGAJADO. Seu NÍVEL DE ESTRESSE diminui em um, mas todo personagem amigável que te vê fugir deve fazer uma Rolagem de Pânico imediata." },
+  { range: "14", label: "FRENESI", effect: "Você deve atacar imediatamente a pessoa ou criatura mais próxima, amigável ou não. Você não vai parar até que você, ou seu alvo, esteja Quebrado. Todo personagem amigável que testemunhar sua fúria deve fazer uma Rolagem de Pânico imediata." },
+  { range: "15+", label: "CATATÔNICO", effect: "Você cai no chão e não pode falar ou se mover, olhando fixamente para o nada." },
 ];
 
 const panicSeverity = (total) => {
@@ -389,26 +390,26 @@ const styles = () => ({
     cursor: 'pointer',
   },
   btnPush: {
-    background: '#1f1a00',
-    border: '0.5px solid #854f0b',
-    color: THEME.accentYellow,
+    background: THEME.accentYellow,
+    border: `1px solid ${THEME.accentYellow}`,
+    color: THEME.backgroundDark,
     borderRadius: 8,
-    padding: '7px 16px',
-    fontSize: 13,
-    fontWeight: 700,
+    padding: '9px 20px',
+    fontSize: 14,
+    fontWeight: 800,
     cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
     gap: 6,
   },
   btnRoll: {
-    background: THEME.borderDefault,
+    background: THEME.accentOrange,
     border: `1px solid ${THEME.accentOrange}`,
-    color: THEME.accentOrange,
+    color: THEME.backgroundDark,
     borderRadius: 8,
-    padding: '7px 20px',
-    fontSize: 14,
-    fontWeight: 700,
+    padding: '9px 28px',
+    fontSize: 15,
+    fontWeight: 800,
     cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
@@ -444,13 +445,13 @@ function DieFace({ value, type, animate = false, size = THEME.diceSize }) {
     if (isPanic) {
       fill = '#3a0a0a'; stroke = THEME.accentRed; dotColor = THEME.accentRed;
     } else if (isSuccess) {
-      fill = '#2a1a05'; stroke = '#ffb950'; dotColor = '#ffb950';
+      fill = '#2a2305'; stroke = THEME.accentYellow; dotColor = THEME.accentYellow;
     } else {
-      fill = '#2a1808'; stroke = '#ff6b35'; dotColor = '#ff6b35';
+      fill = '#1f1b08'; stroke = '#5c4f12'; dotColor = '#8a7620';
     }
   } else {
     if (isSuccess) {
-      fill = '#0f1f0f'; stroke = THEME.accentGreen; dotColor = THEME.accentGreen;
+      fill = '#2f2f2f'; stroke = '#f0f0f0'; dotColor = '#ffffff';
     } else {
       fill = '#2a2a2a'; stroke = '#555'; dotColor = '#888';
     }
@@ -655,16 +656,20 @@ function YearZeroDiceModalRaw({
     }, 300);
   };
 
+
+
   const doPush = () => {
     if (onPushRoll) onPushRoll();
-    setStress((s) => Math.min(10, s + 1));   // ← adiciona isso
-    const newWhite = result.whiteResults.map(d => (d === 6 || d === 1) ? d : roll1());
-    const newYellow = result.yellowResults.map(d => (d === 6 || d === 1) ? d : roll1());
+    const canAddStress = result.yellowResults.length < 10;
+    setStress((s) => Math.min(10, s + 1));
+    const newWhite = result.whiteResults.map(d => d === 6 ? d : roll1());
+    const rerolledYellow = result.yellowResults.map(d => d === 6 ? d : roll1());
+    const newYellow = canAddStress ? [...rerolledYellow, roll1()] : rerolledYellow;
     const r = buildResult(newWhite, newYellow, true);
     setResult(r);
     setPushState('pushed');
     triggerAnimate();
-    if (r.hasPanic) rollPanic(stress + 1);   // ← usa o valor novo
+    if (r.hasPanic) rollPanic(Math.min(10, stress + 1));
   };
 
   const resetAll = () => {
@@ -675,7 +680,7 @@ function YearZeroDiceModalRaw({
   };
 
   const isPanic = result?.hasPanic;
-  const canPush = pushState === 'initial' && result && !isPanic && result.successes === 0;
+  const canPush = pushState === 'initial' && result && !isPanic;
   const title = skillName && attributeName ? `${skillName} · ${attributeName}` : skillName || attributeName || 'Year Zero Engine';
   const totalWhite = attr + skill + gear;
 
@@ -706,9 +711,6 @@ function YearZeroDiceModalRaw({
             <div className={classes.headerSubtitle} style={{ color: '#9f9f9f' }}>Year Zero Engine</div>
             <div className={classes.headerTitle} style={{ color: THEME.textWhite }}>{title}</div>
           </div>
-          <div className={classes.headerIconBox}>
-            <CasinoIcon style={{ color: THEME.accentOrange, fontSize: 18 }} />
-          </div>
         </div>
       )}
 
@@ -717,24 +719,22 @@ function YearZeroDiceModalRaw({
         {!result ? (
           /* Input screen */
           <>
-            <div className={classes.inputGrid}>
-              <DiceInput classes={classes} label="Atributo" value={attr} onChange={setAttr} accentColor={THEME.accentOrange} max={6} />
-              <DiceInput classes={classes} label="Habilidade" value={skill} onChange={setSkill} accentColor={THEME.accentBlue} max={6} />
-              <DiceInput classes={classes} label="Equipamento" value={gear} onChange={setGear} accentColor="#888" max={6} />
+            <div className={classes.inputGrid} style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+              <DiceInput classes={classes} label="Atributo" value={attr} onChange={setAttr} accentColor="#bbb" max={6} />
+              <DiceInput classes={classes} label="Habilidade" value={skill} onChange={setSkill} accentColor="#bbb" max={6} />
+              <DiceInput classes={classes} label="Equipamento" value={gear} onChange={setGear} accentColor="#bbb" max={6} />
 
               {/* O estresse no Year Zero pode chegar até 10 (Trauma), por isso o max={10} */}
-              <DiceInput classes={classes} label="Estresse" value={stress} onChange={setStress} accentColor={THEME.accentYellow} max={10}
-                hint={stressLevel > 0 ? `Quadrados ativos: ${stressLevel}` : undefined} />
+              <div style={{ gridColumn: "1 / -1" }}><DiceInput classes={classes} label="Estresse" value={stress} onChange={setStress} accentColor={THEME.accentYellow} max={10} /></div>
             </div>
-            <div className={classes.totalsBar}>
-              <span className={classes.totalsLabel}>Brancos</span>
-              <span className={classes.totalsValue} style={{ color: '#ddd' }}>{totalWhite}</span>
-              <span style={{ color: THEME.borderDefault, margin: '0 4px' }}>│</span>
-              <span className={classes.totalsLabel}>Amarelos</span>
-              <span className={classes.totalsValue} style={{ color: THEME.accentYellow }}>{stress}</span>
-              <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span className={classes.totalsLabel}>Total</span>
-                <span className={classes.totalsValue} style={{ color: THEME.textWhite }}>{totalWhite + stress}</span>
+            <div className={classes.totalsBar} style={{ flexDirection: 'column', justifyContent: 'center', alignItems: 'center', gap: 2 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className={classes.totalsLabel}>Rolar</span>
+                <span className={classes.totalsValue} style={{ color: THEME.textWhite, fontSize: 22 }}>{totalWhite + stress}</span>
+                <span className={classes.totalsLabel}>dados</span>
+              </div>
+              <span style={{ fontSize: 12, color: THEME.textMuted }}>
+                ({totalWhite} brancos + <span style={{ color: THEME.accentYellow }}>{stress}</span> estresse)
               </span>
             </div>
           </>
@@ -808,11 +808,11 @@ function YearZeroDiceModalRaw({
             <div className={classes.successBlock}>
               <div className={classes.successLabel}>Sucessos</div>
               <div className={classes.successNumber}
-                style={{ color: result.successes > 0 ? THEME.accentGreen : THEME.accentRed }}>
+                style={{ color: result.successes > 0 ? THEME.accentGreen : THEME.textMuted }}>
                 {result.successes}
               </div>
               <div className={classes.successText}
-                style={{ color: result.successes > 0 ? THEME.accentGreen : THEME.accentRed }}>
+                style={{ color: result.successes > 0 ? THEME.accentGreen : THEME.textMuted }}>
                 {result.successes > 0 ? 'Ação bem-sucedida!' : 'Ação falhou'}
               </div>
             </div>

@@ -23,7 +23,7 @@ const styles = theme => ({
     cropContainer: {
         position: 'relative',
         width: '100%',
-        height: 'clamp(170px, 32vh, 260px)',
+        height: 'clamp(130px, 24vh, 200px)',
         background: '#333',
         marginTop: 4,
     },
@@ -352,7 +352,7 @@ function ChangePictureModal({
         const allowedWebsites = ['discord', 'imgur'];
         for (const type of TYPES) {
             const url = pictureURLs[urlKey(type)];
-            if (url && !allowedWebsites.some(website => url.includes(website))) {
+            if (url && !url.startsWith("/uploads/") && !allowedWebsites.some(website => url.includes(website))) {
                 window.alert(`URL da ${LABELS[type].toLowerCase()} invalida! Use apenas Imgur ou Discord.`);
                 return;
             }
@@ -508,6 +508,8 @@ function ChangePictureModal({
                     margin: { xs: '12px', sm: '32px' },
                     width: { xs: 'calc(100% - 24px)', sm: 'calc(100% - 64px)' },
                     maxHeight: { xs: 'calc(100% - 24px)', sm: 'calc(100% - 64px)' },
+                    display: 'flex',
+                    flexDirection: 'column',
                 },
             }}
         >

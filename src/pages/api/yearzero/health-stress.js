@@ -19,7 +19,10 @@ export default async function handler(req, res) {
         where: { id: charId },
         data: {
           health_squares: JSON.stringify(health_squares),
-          stress_squares: JSON.stringify(stress_squares)
+          stress_squares: JSON.stringify(stress_squares),
+          // Vida generica do banco: marcados = atual, total = maximo
+          current_hit_points: health_squares.filter(Boolean).length,
+          max_hit_points: health_squares.length
         }
       })
 

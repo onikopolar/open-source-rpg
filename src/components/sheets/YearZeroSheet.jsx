@@ -163,10 +163,12 @@ function YearZeroSheet({
   skills = [],
   onUpdate,
   onAttributeRoll,
-  onSkillRoll
+  onSkillRoll,
+  layoutCompacto = false
 }) {
   const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+  const isMobileTela = useMediaQuery(theme.breakpoints.down('sm'));
+  const isMobile = layoutCompacto || isMobileTela;
 
   // Callbacks estáveis via refs (evita re-renderização dos filhos)
   const callbacksRef = useRef({

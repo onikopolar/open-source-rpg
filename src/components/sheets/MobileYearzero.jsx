@@ -5,6 +5,7 @@
 import React from 'react';
 import { withStyles } from '@mui/styles';
 import { Box } from '@mui/material';
+import PaginasDeslizantes from './PaginasDeslizantes';
 
 import HealthStressTracker, { healthStressStyles } from './Yearzero-modos/HealthStressTracker';
 import ExperienceHistoryTracker, { experienceHistoryStyles } from './Yearzero-modos/ExperienceHistoryTracker';
@@ -73,6 +74,11 @@ const styles = (theme) => ({
     transform: `scale(${LAYOUT.PERSONAL_META_SCALE})`,
     transformOrigin: 'top center',
     marginBottom: `${LAYOUT.PERSONAL_META_MARGIN_BOTTOM}px`,
+    // Janela larga: o grid de 3 colunas (3 x 340px) precisa da largura real,
+    // senão transborda só para a direita do container estreito.
+    [theme.breakpoints.up('lg')]: {
+      width: '1068px',
+    },
   },
   mobileTrackersRow: {
     width: '100%',
@@ -184,94 +190,129 @@ function MobileYearzero({
   dadosArmasArmadura,
   handleArmasArmaduraSave,
 }) {
-  return (
-    <Box className={classes.mobileMainContainer}>
-      {/* Bloco de informações pessoais e talentos */}
-      <Box className={classes.mobilePersonalMetaContainer}>
-        <PersonalMetaTalents
-          character={character}
-          onSave={handlePersonalMetaSave}
-          isMobile={true}
-        />
-      </Box>
-
-      {/* Linha de trackers: Saúde/Estresse, Experiência/História, Radiação */}
-      <Box className={classes.mobileTrackersRow}>
-        <Box className={classes.mobileTrackerItem}>
-          <HealthStressTracker
-            classes={classes}
-            healthSquares={parsedCharacterData.healthSquares}
-            stressSquares={parsedCharacterData.stressSquares}
-            onHealthUpdate={handleHealthUpdate}
-            onStressUpdate={handleStressUpdate}
-            isMobile={true}
-          />
+  const paginas = [
+    {
+      chave: 'pessoal',
+      titulo: 'Pessoal',
+      conteudo: (
+        <Box className={classes.mobileMainContainer}>
+          <Box className={classes.mobilePersonalMetaContainer}>
+            <PersonalMetaTalents
+              character={character}
+              onSave={handlePersonalMetaSave}
+              isMobile={true}
+            />
+          </Box>
         </Box>
+      ),
+    },
+    {
+      chave: 'status',
+      ajustar: true,
+      titulo: 'Status',
+      conteudo: (
+        <Box className={classes.mobileMainContainer}>
+          <Box className={classes.mobileTrackersRow}>
+            <Box className={classes.mobileTrackerItem}>
+              <HealthStressTracker
+                classes={classes}
+                healthSquares={parsedCharacterData.healthSquares}
+                stressSquares={parsedCharacterData.stressSquares}
+                onHealthUpdate={handleHealthUpdate}
+                onStressUpdate={handleStressUpdate}
+                isMobile={true}
+              />
+            </Box>
 
-        <Box className={classes.mobileTrackerItem}>
-          <ExperienceHistoryTracker
-            classes={classes}
-            experienceSquares={parsedCharacterData.experienceSquares}
-            historySquares={parsedCharacterData.historySquares}
-            onExperienceUpdate={handleExperienceUpdate}
-            onHistoryUpdate={handleHistoryUpdate}
-            isMobile={true}
-          />
-        </Box>
+            <Box className={classes.mobileTrackerItem}>
+              <ExperienceHistoryTracker
+                classes={classes}
+                experienceSquares={parsedCharacterData.experienceSquares}
+                historySquares={parsedCharacterData.historySquares}
+                onExperienceUpdate={handleExperienceUpdate}
+                onHistoryUpdate={handleHistoryUpdate}
+                isMobile={true}
+              />
+            </Box>
 
-        <Box className={classes.mobileTrackerItem}>
-          <RadiationTracker
-            classes={classes}
-            radiationSquares={parsedCharacterData.radiationSquares}
-            onRadiationUpdate={handleRadiationUpdate}
-            isMobile={true}
-          />
+            <Box className={classes.mobileTrackerItem}>
+              <RadiationTracker
+                classes={classes}
+                radiationSquares={parsedCharacterData.radiationSquares}
+                onRadiationUpdate={handleRadiationUpdate}
+                isMobile={true}
+              />
+            </Box>
+          </Box>
         </Box>
-      </Box>
+      ),
+    },
+    {
+      chave: 'atributos',
+      ajustar: true,
+      titulo: 'Atributos',
+      conteudo: (
+        <Box className={classes.mobileMainContainer}>
+          <Box className={classes.mobileCenterColumn}>
+            <Box className={classes.mobileDiamondWrapper}>
+              <DiamondWeb classes={classes} />
+            </Box>
+            <Box className={classes.mobileAttributesContainer}>
+              {attributeComponents}
+            </Box>
+          </Box>
+        </Box>
+      ),
+    },
+    {
+      chave: 'equipamento',
+      titulo: 'Equipamento',
+      conteudo: (
+        <Box className={classes.mobileMainContainer}>
+          <Box className={classes.mobileEquipmentSection}>
+            <EquipmentNotepad
+              character={character}
+              onSave={handleEquipmentSave}
+              isMobile={true}
+            />
+          </Box>
+        </Box>
+      ),
+    },
+    {
+      chave: 'condicoes',
+      titulo: 'Condições e Armas',
+      conteudo: (
+        <Box className={classes.mobileMainContainer}>
+          <Box className={classes.mobileBottomSection}>
+            <Box className={classes.mobileConditionsContainer}>
+              <ConditionsConsumablesTracker
+                initialData={initialConditionsData}
+                onChange={handleConditionsUpdate}
+                readOnly={false}
+                autoSaveDelay={300}
+                isMobile={true}
+              />
+            </Box>
 
-      {/* Área central: losango + atributos */}
-      <Box className={classes.mobileCenterColumn}>
-        <Box className={classes.mobileDiamondWrapper}>
-          <DiamondWeb classes={classes} />
+            <Box className={classes.mobileArmasContainer}>
+              <ArmasArmadura
+                initialData={dadosArmasArmadura}
+                onChange={handleArmasArmaduraSave}
+                readOnly={false}
+                autoSaveDelay={300}
+                isMobile={true}
+              />
+            </Box>
+          </Box>
         </Box>
-        <Box className={classes.mobileAttributesContainer}>
-          {attributeComponents}
-        </Box>
-      </Box>
+      ),
+    },
+  ];
 
-      {/* Equipamento / Anotações */}
-      <Box className={classes.mobileEquipmentSection}>
-        <EquipmentNotepad
-          character={character}
-          onSave={handleEquipmentSave}
-          isMobile={true}
-        />
-      </Box>
+  const indiceInicial = Math.max(0, paginas.findIndex((p) => p.chave === 'atributos'));
 
-      {/* Parte inferior: condições + armas/armadura */}
-      <Box className={classes.mobileBottomSection}>
-        <Box className={classes.mobileConditionsContainer}>
-          <ConditionsConsumablesTracker
-            initialData={initialConditionsData}
-            onChange={handleConditionsUpdate}
-            readOnly={false}
-            autoSaveDelay={300}
-            isMobile={true}
-          />
-        </Box>
-
-        <Box className={classes.mobileArmasContainer}>
-          <ArmasArmadura
-            initialData={dadosArmasArmadura}
-            onChange={handleArmasArmaduraSave}
-            readOnly={false}
-            autoSaveDelay={300}
-            isMobile={true}
-          />
-        </Box>
-      </Box>
-    </Box>
-  );
+  return <PaginasDeslizantes paginas={paginas} indiceInicial={indiceInicial} />;
 }
 
 // Aplica os estilos mesclados ao componente

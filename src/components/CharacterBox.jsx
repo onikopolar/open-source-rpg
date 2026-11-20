@@ -16,6 +16,7 @@ import {
 import useModal from '../hooks/useModal';
 import GeneratePortraitModal from './modals/GeneratePortraitModal';
 import ChangePictureModal from './modals/ChangePictureModal';
+import { isInjured, getHealth } from '../utils/health';
 
 function CharacterBox({
   character,
@@ -23,6 +24,7 @@ function CharacterBox({
   onCharacterUpdated,
   ...rest
 }) {
+  const { current, max } = getHealth(character);
   const getCharacterPictureURL = () => {
     if (!character) return null;
 
@@ -31,10 +33,10 @@ function CharacterBox({
     }
 
     if (character.standard_character_picture_url || character.injured_character_picture_url) {
-      const isInjured = character.current_hit_points <= (character.max_hit_points / 2);
+      const injured = isInjured(character);
       const hasInjuredURL = !!character.injured_character_picture_url;
 
-      if (isInjured && hasInjuredURL) {
+      if (injured && hasInjuredURL) {
         return character.injured_character_picture_url;
       }
 
@@ -161,13 +163,13 @@ function CharacterBox({
             fontSize: { xs: '16px', sm: '20px' },
           }
         }}>
-          {character.current_hit_points === 0 ? <HeartIconNoLife /> : <HeartIcon />}
+          {current === 0 ? <HeartIconNoLife /> : <HeartIcon />}
           <Typography sx={{
             fontWeight: 'bold',
             color: 'white',
             fontSize: { xs: '13px', sm: '14px' },
           }}>
-            {`${character.current_hit_points}/${character.max_hit_points}`}
+            {`${current}/${max}`}
           </Typography>
         </Box>
 

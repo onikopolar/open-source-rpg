@@ -1,3 +1,4 @@
+import { getHealth, isInjured } from '../../utils/health';
 import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
 import Image from 'next/image';
@@ -79,15 +80,11 @@ function Portrait({
 
     const getCharacterPicture = () => {
       if(character.standard_character_picture_url && character.injured_character_picture_url) {
-        if(hitPoints.current > (hitPoints.max / 2)) {
-          return character.standard_character_picture_url;
-        }
-        else {
-          return character.injured_character_picture_url;
-        }
-      } else {
-        return `/assets/user.png`
+        return isInjured(character)
+          ? character.injured_character_picture_url
+          : character.standard_character_picture_url;
       }
+      return `/assets/user.png`;
     }
 
     useEffect(() => {
@@ -102,10 +99,7 @@ function Portrait({
         }));
       });
 
-      updateHitPoints({
-        current: character.current_hit_points,
-        max: character.max_hit_points
-      });
+      updateHitPoints(getHealth(character));
     }, [character, showOptions]);
 
     useEffect(() => {

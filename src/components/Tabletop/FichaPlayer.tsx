@@ -214,6 +214,7 @@ export default function FichaPlayer({ sheetId }: FichaPlayerProps) {
     if (rpgSystem === 'year_zero') {
       return (
         <YearZeroSheet
+          layoutCompacto
           character={character}
           attributes={characterAny.yearzero_attributes?.map((attr: any) => ({
             name: attr.attribute?.name,

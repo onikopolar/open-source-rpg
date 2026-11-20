@@ -113,7 +113,8 @@ export default function FichaAbaInferior({ sheetId, characterName }: FichaAbaInf
             <Box sx={{
               transform: 'scale(0.9)',
               transformOrigin: 'top center',
-              width: '111.11%'
+              width: '111.11%',
+              height: '111.11%'
             }}>
               <FichaPlayer sheetId={sheetId} />
             </Box>
